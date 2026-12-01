@@ -1,4 +1,6 @@
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api").replace(/\/$/, "");
+// Build production: isi VITE_API_BASE_URL (lihat .env.example). Jika kosong, pakai "/api" (satu domain dengan BE).
+// Alamat LAN hanya berlaku saat `npm run dev`, supaya hasil build tidak pernah menunjuk ke IP development.
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? "http://192.168.2.98:8000/api" : "/api")).replace(/\/$/, "");
 const SESSION_KEY = "yahataAuthSession";
 
 function normalizeSession(raw) {
