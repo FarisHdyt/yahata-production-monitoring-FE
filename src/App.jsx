@@ -80,6 +80,7 @@ const MENU = [
         label: "Master Production",
         icon: "⚙",
         Component: MasterProduction,
+        adminOnly: true,
     },
     {
         key: "downtime",
@@ -101,14 +102,49 @@ const MENU = [
     },
 ];
 
+function getPageFromHash(role) {
+    const hash = window.location.hash;
+    if (hash.startsWith("#tiket=")) return null;
+
+    const key = hash.startsWith("#/") ? hash.slice(2) : "";
+    const menuItem = MENU.find((item) => item.key === key);
+
+    return !menuItem || (menuItem.adminOnly && role !== "admin")
+        ? "dashboard"
+        : menuItem.key;
+}
+
 export default function App() {
     const [session, setSession] = useState(loadSession);
     const [authChecking, setAuthChecking] = useState(true);
     const [backendStatus, setBackendStatus] = useState("checking");
     const [ssoError, setSsoError] = useState(""); // <-- BARU
-    const [activePage, setActivePage] = useState("dashboard");
+    const [activePage, setActivePage] = useState(
+        () => getPageFromHash(session?.role) ?? "dashboard"
+    );
     const [sidebarExpanded, setSidebarExpanded] = useState(false);
     const closeTimerRef = useRef(null);
+
+    useEffect(() => {
+        const syncPageFromHash = () => {
+            const page = getPageFromHash(session?.role);
+            if (page === null) return;
+
+            setActivePage(page);
+            if (window.location.hash !== `#/${page}`) {
+                window.history.replaceState(
+                    null,
+                    "",
+                    `${window.location.pathname}${window.location.search}#/${page}`
+                );
+            }
+        };
+
+        window.addEventListener("hashchange", syncPageFromHash);
+        syncPageFromHash();
+
+        return () => window.removeEventListener("hashchange", syncPageFromHash);
+    }, [session?.role]);
 
     useEffect(() => {
         let cancelled = false;
@@ -187,7 +223,7 @@ export default function App() {
         const checkBackend = async () => {
             if (!cancelled) setBackendStatus("checking");
             try {
-                await fetch(`${getApiBaseUrl()}/auth/me`, {
+                await fetch(`${getApiBaseUrl()}/health`, {
                     method: "GET",
                     cache: "no-store",
                     headers: { Accept: "application/json" },
@@ -226,11 +262,24 @@ export default function App() {
             // abaikan error logout; sesi lokal tetap dibersihkan
         }
         setSession(null);
+        navigateToPage("dashboard");
         try {
             clearStoredSession();
             localStorage.removeItem(AUTH_STORAGE_KEY);
         } catch {
             // abaikan jika storage diblokir
+        }
+    };
+
+    const navigateToPage = (page) => {
+        const menuItem = MENU.find((item) => item.key === page);
+        const nextPage = menuItem && (!menuItem.adminOnly || session?.role === "admin")
+            ? menuItem.key
+            : "dashboard";
+
+        setActivePage(nextPage);
+        if (window.location.hash !== `#/${nextPage}`) {
+            window.location.hash = `/${nextPage}`;
         }
     };
 
@@ -263,9 +312,7 @@ export default function App() {
         );
     }
 
-    const currentMenu = MENU.find(
-        (item) => item.key === activePage
-    );
+    const currentMenu = MENU.find((item) => item.key === activePage) || MENU[0];
 
     const ActiveComponent = currentMenu.Component;
 
@@ -320,7 +367,7 @@ export default function App() {
                     </span>
 
                     <nav className="sidebar-nav">
-                        {MENU.map((item) => (
+                        {MENU.filter((item) => !item.adminOnly || session.role === "admin").map((item) => (
                             <button
                                 key={item.key}
                                 title={item.label}
@@ -329,7 +376,7 @@ export default function App() {
                                         ? "active"
                                         : ""
                                 }`}
-                                onClick={() => setActivePage(item.key)}
+                                onClick={() => navigateToPage(item.key)}
                             >
                                 <span className="nav-icon">
                                     {item.icon}

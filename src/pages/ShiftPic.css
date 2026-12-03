@@ -1,0 +1,14 @@
+.rp-table tbody tr.rp-unsaved-row td,
+.rp-table tbody tr.rp-unsaved-row:hover td {
+  background-color: #f3f4f6 !important;
+  color: #6b7280 !important;
+}
+
+.rp-table tbody tr.rp-selected-machine-row td,
+.rp-table tbody tr.rp-selected-machine-row:hover td {
+  background-color: #e5e7eb !important;
+}
+
+.rp-table tbody tr.rp-selected-machine-row td:first-child {
+  border-left: 4px solid #2563eb !important;
+}

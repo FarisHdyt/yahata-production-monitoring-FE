@@ -1,7 +1,8 @@
-﻿import { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useRef, useState } from "react";
 import { MACHINES, SHIFTS } from "../config";
 import Skeleton from "../components/Skeleton.jsx";
 import useDelayedLoading from "../hooks/useDelayedLoading.js";
+import "./ShiftPic.css";
 import {
   bulkSaveShiftAssignments,
   deleteShiftAssignment,
@@ -60,6 +61,8 @@ export default function ShiftPic() {
   const [date, setDate] = useState(getToday);
   const [shift, setShift] = useState("Shift 1");
   const [machine, setMachine] = useState(MACHINES[0] || "NF-19B");
+  const selectedMachineRowRef = useRef(null);
+  const shouldScrollToMachineRef = useRef(false);
   const [pic, setPic] = useState("");
   const [notes, setNotes] = useState("");
   const [notice, setNotice] = useState(null);
@@ -68,6 +71,13 @@ export default function ShiftPic() {
   const [hasLoadedData, setHasLoadedData] = useState(false);
   const [saving, setSaving] = useState(false);
   const { showSkeleton } = useDelayedLoading(loading);
+
+  useEffect(() => {
+    if (!shouldScrollToMachineRef.current || !selectedMachineRowRef.current) return;
+
+    shouldScrollToMachineRef.current = false;
+    selectedMachineRowRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [machine, hasLoadedData, showSkeleton]);
 
   const showNotification = (message, type = "success") => {
     setNotice({ message, type, id: Date.now() });
@@ -297,7 +307,10 @@ export default function ShiftPic() {
           </label>
           <label>
             Mesin
-            <select value={machine} onChange={(e) => setMachine(e.target.value)}>
+            <select value={machine} onChange={(e) => {
+              shouldScrollToMachineRef.current = true;
+              setMachine(e.target.value);
+            }}>
               {MACHINES.map((m) => (<option key={m} value={m}>{m}</option>))}
             </select>
           </label>
@@ -362,11 +375,19 @@ export default function ShiftPic() {
               ) : loadError && !hasLoadedData ? (
                 <tr><td colSpan="6" className="rp-empty">Data Shift & PIC gagal dimuat dari backend.</td></tr>
               ) : hasLoadedData && activeShiftRecords.map((row) => (
-                <tr key={row.id}>
-                  <td><strong className={row.oneShiftRule ? "rp-event-status active" : ""}>{row.machine}</strong></td>
+                <tr
+                  key={row.id}
+                  ref={(element) => {
+                    if (row.machine === machine) selectedMachineRowRef.current = element;
+                  }}
+                  className={`${row.isSaved ? "" : "rp-unsaved-row"}${row.machine === machine ? " rp-selected-machine-row" : ""}`}
+                >
+                  <td>
+                    <strong className={row.oneShiftRule ? "rp-event-status active" : ""}>{row.machine}</strong>
+                  </td>
                   <td><strong>{row.pic}</strong></td>
                   <td>{formatNumber(row.prodOutput)} pcs</td>
-                  <td>{row.isSaved ? "Tersimpan" : "Default Excel"}</td>
+                  <td>{row.isSaved ? "Tersimpan" : "Default (belum disimpan)"}</td>
                   <td>{row.notes || (row.oneShiftRule ? "Running 1 shift (jadwal)" : "—")}</td>
                   <td>
                     {row.isSaved ? (
