@@ -183,6 +183,8 @@ export default function FormingAnalyticsDashboard({
   const [selectedMachineForTrend, setSelectedMachineForTrend] = useState("NF-19B");
   const [subTab, setSubTab] = useState("chart"); // "chart" | "summary" | "breakdown"
 
+  // Panel ini murni baseline Excel PIC (Jul-Sep 2026). Data live dari filter tanggal
+  // TIDAK digabung ke sini, supaya angka September tidak tercampur periode lain.
   const rows = useMemo(() => {
     return DEFAULT_MONTHLY_METRICS.map((item) => {
       const master = masters.find((m) => m.machine === item.machine);
@@ -190,55 +192,15 @@ export default function FormingAnalyticsDashboard({
       const pcsPerRev = Math.max(1, Number(master?.pcsPerRev || 1));
       const ctMinutes = rpm > 0 ? 1 / (rpm * pcsPerRev) : 0;
 
-      const prodForMachine = productionRecords.filter((p) => p.machine === item.machine);
-      const extraOutput = prodForMachine.reduce((sum, p) => sum + Number(p.output || 0), 0);
-
-      const dtForMachine = downtimeRecords.filter((d) => d.machine === item.machine);
-      const extraDtMinutes = dtForMachine.reduce((sum, d) => sum + getDtMinutes(d), 0);
-
-      const actualQty = item.actualQty + extraOutput;
-      const targetQty = item.targetQty;
-      const productivity =
-        targetQty > 0
-          ? Number(((actualQty / targetQty) * 100).toFixed(2))
-          : item.productivity;
-
-      let oa = item.oa;
-      if (extraOutput > 0 && ctMinutes > 0) {
-        const estimatedProdMinutes = Math.max(1, extraOutput * ctMinutes + extraDtMinutes);
-        const computedOa = Math.min(100, ((extraOutput * ctMinutes) / estimatedProdMinutes) * 100);
-        oa = Number(((item.oa + computedOa) / 2).toFixed(2));
-      }
-
-      const monthMinutes = 22 * 480;
-      const dtReductionPct = extraDtMinutes > 0 ? (extraDtMinutes / monthMinutes) * 100 : 0;
-      const occupancy = Math.max(0, Number((item.occupancy - dtReductionPct).toFixed(2)));
-
-      const updatedTrend = item.monthlyTrend.map((mPoint, idx) => {
-        if (idx !== item.monthlyTrend.length - 1) return mPoint;
-        return {
-          ...mPoint,
-          occupancy,
-          productivity,
-          oa,
-        };
-      });
-
       return {
         ...item,
         partNumber: master?.partNumber || "-",
         rpm,
         ctMinutes: ctMinutes > 0 ? ctMinutes.toFixed(5) : "-",
-        actualQty,
-        targetQty,
-        productivity,
-        oa,
-        occupancy,
-        monthlyTrend: updatedTrend,
         shortName: item.machine,
       };
     }).filter((row) => machineFilter === "all" || row.machine === machineFilter);
-  }, [machineFilter, productionRecords, downtimeRecords, masters]);
+  }, [machineFilter, masters]);
 
   const activeTrendMachine = useMemo(() => {
     const targetName = machineFilter !== "all" ? machineFilter : selectedMachineForTrend;
@@ -277,6 +239,7 @@ export default function FormingAnalyticsDashboard({
           <h2>Forming Monthly KPI, OA & Occupancy Rate</h2>
           <p>
             Operating Availability (OA), Productivity per bulan, Breakdown Occupancy (%), dan grafik target {targetPct}% per mesin.
+            {" "}Sumber: baseline laporan Excel PIC (Jul–Sep 2026), tidak terpengaruh filter tanggal.
           </p>
         </div>
 

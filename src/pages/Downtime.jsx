@@ -1,5 +1,6 @@
 ﻿import { useEffect, useMemo, useState } from "react";
 import { MACHINES, SHIFTS } from "../config";
+import { shiftKeyByTime } from "../kpi.js";
 import Skeleton from "../components/Skeleton.jsx";
 import useDelayedLoading from "../hooks/useDelayedLoading.js";
 import {
@@ -61,17 +62,17 @@ function formatDate(value) {
   });
 }
 
-// Handover Shift 1 ke Shift 2 (14:00 - 14:15) masuk ke Shift 1
+// Shift mengikuti SHIFTS di config.js (Shift 1 06:00-15:00, Shift 2 15:00-23:00),
+// sama dengan aturan backend (berdasarkan jam mulai downtime).
 function getShift(dateValue) {
-  if (!dateValue) return "Di luar shift";
-  const date = new Date(dateValue);
-  if (!Number.isFinite(date.getTime())) return "Di luar shift";
-  const minutes = date.getHours() * 60 + date.getMinutes();
+  const key = shiftKeyByTime(dateValue);
+  const found = SHIFTS.find((shift) => shift.key === key);
+  return found ? found.name : "Di luar shift";
+}
 
-  if (minutes >= 360 && minutes <= 855) return "Shift 1";
-  if (minutes > 855 && minutes < 1380) return "Shift 2";
-
-  return "Di luar shift";
+// Utamakan shift dari backend; jam browser hanya fallback.
+function getEventShift(event) {
+  return event?.shift || getShift(event?.startAt);
 }
 
 function toLocalInputValue(date) {
@@ -191,7 +192,7 @@ export default function Downtime() {
     return events
       .filter((event) => {
         const eventDate = event.startAt ? toLocalDateString(event.startAt) : "";
-        const shift = getShift(event.startAt);
+        const shift = getEventShift(event);
         return (
           (!dateFilter || eventDate === dateFilter) &&
           (shiftFilter === "all" || shift === shiftFilter) &&
@@ -261,6 +262,11 @@ export default function Downtime() {
     }
     if (end && end <= start) {
       alert("Waktu selesai harus setelah waktu mulai.");
+      return;
+    }
+    const futureLimit = Date.now() + 5 * 60000; // toleransi 5 menit
+    if (start.getTime() > futureLimit || (end && end.getTime() > futureLimit)) {
+      alert("Waktu downtime tidak boleh di masa depan.");
       return;
     }
     if (
@@ -555,7 +561,7 @@ export default function Downtime() {
                   <tr key={event.id}>
                     <td><strong className="dt-machine">{event.machine}</strong></td>
                     <td>{event.category}</td>
-                    <td>{getShift(event.startAt)}</td>
+                    <td>{getEventShift(event)}</td>
                     <td>{formatDate(event.startAt)}</td>
                     <td>{event.endAt ? formatDate(event.endAt) : "—"}</td>
                     <td><strong>{formatDuration(getMinutes(event.startAt, event.endAt))}</strong></td>

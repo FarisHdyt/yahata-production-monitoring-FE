@@ -8,13 +8,21 @@ import {
     fetchProductionRecords,
     fetchShiftAssignments,
 } from "../services/dataService";
+import {
+    aggregateMachineKpis,
+    downtimeShiftKey,
+    hourInShift,
+    isWithinShiftSchedule,
+    distributeOutputByHour,
+    machineKpi,
+    normalizeShiftKey,
+    productionShiftKey,
+} from "../kpi.js";
 
 const PRODUCTION_STORAGE_KEY = "yahataProductionRecords";
 const DOWNTIME_STORAGE_KEY = "yahataDowntimeEvents";
 const MASTER_STORAGE_KEY = "yahataMasterProduction";
 const SHIFT_PIC_STORAGE_KEY = "yahataShiftPicRecords";
-
-const EFFECTIVE_SHIFT_MINUTES = 480;
 
 const STATUS_LABELS = {
     running: "Running",
@@ -65,13 +73,6 @@ const formatDuration = (minutes) => {
     return `${hours} jam ${remaining} menit`;
 };
 
-const normalizeShiftKey = (shiftValue) => {
-    const raw = String(shiftValue ?? "").trim().toLowerCase();
-    if (raw === "1" || raw === "shift 1" || raw === "shift1") return "shift1";
-    if (raw === "2" || raw === "shift 2" || raw === "shift2") return "shift2";
-    return null;
-};
-
 const getStartText = (event) => event?.startAt || event?.start || "";
 const getEndText = (event) => event?.endAt || event?.end || null;
 
@@ -90,29 +91,6 @@ const getDowntimeMinutes = (event, now = new Date()) => {
     if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) return 0;
     if (end <= start) return 0;
     return Math.round((end.getTime() - start.getTime()) / 60000);
-};
-
-// Aturan: downtime pada jam handover Shift 1 ke Shift 2 (14:00 - 14:15) masuk ke Shift 1
-const resolveShiftKeyByTime = (dateValue) => {
-    if (!dateValue) return null;
-    const d = new Date(dateValue);
-    if (!Number.isFinite(d.getTime())) return null;
-    const minutes = d.getHours() * 60 + d.getMinutes();
-
-    if (minutes >= 6 * 60 && minutes <= 14 * 60 + 15) {
-        return "shift1";
-    }
-    if (minutes > 14 * 60 + 15 && minutes < 23 * 60) {
-        return "shift2";
-    }
-    return null;
-};
-
-const isWithinShiftSchedule = (date = new Date()) => {
-    const minutes = date.getHours() * 60 + date.getMinutes();
-    const inShift1 = minutes >= 6 * 60 && minutes < 15 * 60;
-    const inShift2 = minutes >= 14 * 60 && minutes < 23 * 60;
-    return inShift1 || inShift2;
 };
 
 export default function Dashboard() {
@@ -204,8 +182,7 @@ export default function Dashboard() {
             const machineName = event.machine || event.machineId || "";
             const machineMatch = selectedMachine === "all" || machineName === selectedMachine;
 
-            const eventShift =
-                resolveShiftKeyByTime(startText) || normalizeShiftKey(event.shift);
+            const eventShift = downtimeShiftKey(event);
             const shiftMatch = selectedShift === "all" || eventShift === selectedShift;
 
             return dateMatch && machineMatch && shiftMatch;
@@ -216,9 +193,7 @@ export default function Dashboard() {
         return productionRecords.filter((rec) => {
             const dateMatch = !selectedDate || rec.date === selectedDate;
             const machineMatch = selectedMachine === "all" || rec.machine === selectedMachine;
-            const recShift =
-                normalizeShiftKey(rec.shift) ||
-                (rec.startTime ? resolveShiftKeyByTime(`${rec.date}T${rec.startTime}`) : null);
+            const recShift = productionShiftKey(rec);
             const shiftMatch = selectedShift === "all" || recShift === selectedShift;
             const partMatch = selectedPart === "all" || rec.partNumber === selectedPart;
 
@@ -237,7 +212,7 @@ export default function Dashboard() {
             const master = masterRecords.find((m) => m.machine === name);
             const machineProd = filteredProduction.filter((r) => r.machine === name);
             const latestPart =
-                machineProd[machineProd.length - 1]?.partNumber ||
+                machineProd[0]?.partNumber ||
                 master?.partNumber ||
                 "";
 
@@ -261,7 +236,7 @@ export default function Dashboard() {
                 ? machineProd.reduce((sum, r) => sum + Number(r.output || 0), 0)
                 : null;
 
-            const latestProd = hasProdData ? machineProd[machineProd.length - 1] : null;
+            const latestProd = hasProdData ? machineProd[0] : null;
             const partNumber = latestProd?.partNumber || master?.partNumber || "Belum ada data";
 
             const matchedPic = shiftPicRecords.find((sp) => {
@@ -272,7 +247,9 @@ export default function Dashboard() {
             });
 
             const pic = matchedPic?.pic || latestProd?.pic || "Belum ada data";
-            const rpm = master?.rpm ? Number(master.rpm) : null;
+            const recordRpm = Number(latestProd?.rpm);
+            const masterRpm = Number(master?.rpm);
+            const rpm = recordRpm > 0 ? recordRpm : masterRpm > 0 ? masterRpm : null;
 
             const totalDtMinutes = machineDt.reduce(
                 (sum, ev) => sum + getDowntimeMinutes(ev, now),
@@ -281,23 +258,15 @@ export default function Dashboard() {
 
             const activeDt = machineDt.find((ev) => !getEndText(ev));
 
-            const target =
-                hasProdData && rpm && rpm > 0
-                    ? rpm * EFFECTIVE_SHIFT_MINUTES
-                    : null;
-
-            const productivity =
-                actualOutput !== null && target && target > 0
-                    ? (actualOutput / target) * 100
-                    : null;
-
-            const efficiency =
-                hasProdData || machineDt.length > 0
-                    ? Math.max(
-                          0,
-                          ((EFFECTIVE_SHIFT_MINUTES - totalDtMinutes) / EFFECTIVE_SHIFT_MINUTES) * 100
-                      )
-                    : null;
+            // Target/produktivitas dari record (rpm record x menit produksi),
+            // efisiensi dari jumlah shift aktif mesin ini (bukan 480 tetap).
+            const calc = machineKpi({
+                records: machineProd,
+                downtimes: machineDt,
+                downtimeMinutes: totalDtMinutes,
+                pcsPerRevolution: master?.pcsPerRev,
+            });
+            const { target, productivity, efficiency } = calc;
 
             let statusKey = "unconfirmed";
             if (activeDt) {
@@ -313,9 +282,11 @@ export default function Dashboard() {
                 statusKey,
                 hasProdData,
                 actualOutput,
+                outputWithTarget: calc.outputWithTarget,
                 target,
                 productivity,
                 efficiency,
+                effectiveMinutes: calc.effectiveMinutes,
                 partNumber,
                 pic,
                 rpm,
@@ -337,36 +308,24 @@ export default function Dashboard() {
 
     const kpi = useMemo(() => {
         const machinesWithOutput = machines.filter((m) => m.actualOutput !== null);
-        const totalActual =
-            machinesWithOutput.length > 0
-                ? machinesWithOutput.reduce((sum, m) => sum + m.actualOutput, 0)
-                : null;
+        const totalActual = machinesWithOutput.length > 0
+            ? machinesWithOutput.reduce((sum, m) => sum + m.actualOutput, 0)
+            : null;
 
-        const machinesWithTarget = machines.filter((m) => m.target !== null);
-        const totalTarget =
-            machinesWithTarget.length > 0
-                ? machinesWithTarget.reduce((sum, m) => sum + m.target, 0)
-                : null;
-
-        const productivity =
-            totalActual !== null && totalTarget && totalTarget > 0
-                ? (totalActual / totalTarget) * 100
-                : null;
+        const productivityKpi = aggregateMachineKpis(machines);
 
         const totalDt =
             filteredDowntime.length > 0
                 ? filteredDowntime.reduce((sum, ev) => sum + getDowntimeMinutes(ev), 0)
                 : null;
 
-        const hasAnyActivity =
-            filteredProduction.length > 0 || filteredDowntime.length > 0;
-
-        const efficiency = hasAnyActivity
-            ? Math.max(
-                  0,
-                  ((EFFECTIVE_SHIFT_MINUTES - (totalDt || 0)) / EFFECTIVE_SHIFT_MINUTES) * 100
-              )
-            : null;
+        // Efisiensi total = total downtime / total jam efektif semua mesin yang aktif.
+        const totalEffective = machines.reduce((sum, m) => sum + (m.effectiveMinutes || 0), 0);
+        const totalMachineDt = machines.reduce((sum, m) => sum + (m.downtimeMinutes || 0), 0);
+        const efficiency =
+            totalEffective > 0
+                ? Math.max(0, ((totalEffective - totalMachineDt) / totalEffective) * 100)
+                : null;
 
         const runningCount = machines.filter((m) => m.statusKey === "running").length;
         const downtimeCount = machines.filter((m) => m.statusKey === "downtime").length;
@@ -376,43 +335,42 @@ export default function Dashboard() {
             runningCount,
             downtimeCount,
             totalActual,
-            totalTarget,
-            productivity,
+            totalTarget: productivityKpi.target,
+            productivity: productivityKpi.productivity,
             efficiency,
             totalDt
         };
-    }, [machines, filteredProduction, filteredDowntime]);
+    }, [machines, filteredDowntime]);
 
     const trendHours = useMemo(() => {
         const hours = Array.from({ length: 17 }, (_, idx) => idx + 6); // 06:00 - 22:00
         return hours
-            .filter((hour) => {
-                if (selectedShift === "shift1") return hour >= 6 && hour < 15;
-                if (selectedShift === "shift2") return hour >= 14 && hour < 23;
-                return true;
-            })
+            .filter((hour) => hourInShift(hour, selectedShift))
             .map((hour) => {
                 const label = `${String(hour).padStart(2, "0")}:00`;
-                const matching = filteredProduction.filter((rec) => {
-                    if (!rec.startTime) return false;
-                    const recHour = Number(String(rec.startTime).slice(0, 2));
-                    return recHour === hour;
-                });
+                // Output record dibagi proporsional ke jam yang dilewatinya.
+                const parts = filteredProduction
+                    .map((rec) => ({
+                        rec,
+                        share: distributeOutputByHour(rec)[hour] || 0,
+                    }))
+                    .filter((item) => item.share > 0);
+                const matching = parts.map((item) => item.rec);
 
-                const hasData = matching.length > 0;
+                const hasData = parts.length > 0;
                 const output = hasData
-                    ? matching.reduce((sum, r) => sum + Number(r.output || 0), 0)
+                    ? Math.round(parts.reduce((sum, item) => sum + item.share, 0))
                     : null;
 
                 const byMachineMap = new Map();
-                matching.forEach((rec) => {
+                parts.forEach(({ rec, share }) => {
                     const mName = rec.machine || "-";
-                    byMachineMap.set(mName, (byMachineMap.get(mName) || 0) + Number(rec.output || 0));
+                    byMachineMap.set(mName, (byMachineMap.get(mName) || 0) + share);
                 });
 
                 const breakdown = [...byMachineMap.entries()].map(([mName, mOutput]) => ({
                     machine: mName,
-                    output: mOutput
+                    output: Math.round(mOutput)
                 }));
 
                 return {

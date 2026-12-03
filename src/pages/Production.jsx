@@ -162,6 +162,11 @@ export default function Production() {
     [masters, machine]
   );
 
+  // Reset part/RPM ke master hanya saat mesin diganti atau master benar-benar berubah.
+  // (Bergantung pada objek currentMaster akan ikut reset setiap data dimuat ulang,
+  // mis. setelah simpan, sehingga part pilihan operator kembali ke default.)
+  const masterPartNumber = currentMaster?.partNumber ?? null;
+  const masterRpm = currentMaster?.rpm ?? null;
   useEffect(() => {
     if (currentMaster) {
       setPartNumber(currentMaster.partNumber || "");
@@ -170,7 +175,8 @@ export default function Production() {
       setPartNumber("");
       setRpm(0);
     }
-  }, [currentMaster]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [machine, masterPartNumber, masterRpm]);
 
   useEffect(() => {
     if (!hasLoadedData) return;
@@ -186,7 +192,8 @@ export default function Production() {
     } else {
       setPic(currentMaster?.picShift2 || DEFAULT_SHIFT2_PIC[machine] || "");
     }
-  }, [date, shift, machine, shiftPicRecords, currentMaster, hasLoadedData]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [date, shift, machine, shiftPicRecords, currentMaster?.picShift1, currentMaster?.picShift2, hasLoadedData]);
 
   const computedOutput = useMemo(() => {
     if (useCounterMode) {
@@ -223,6 +230,16 @@ export default function Production() {
 
     if (startMin === null || endMin === null || endMin <= startMin) {
       showNotification("Jam selesai harus lebih besar dari jam mulai.", "error");
+      return;
+    }
+
+    const nowLocal = new Date();
+    if (date > getToday()) {
+      showNotification("Tanggal produksi tidak boleh di masa depan.", "error");
+      return;
+    }
+    if (date === getToday() && endMin > nowLocal.getHours() * 60 + nowLocal.getMinutes() + 5) {
+      showNotification("Jam selesai tidak boleh lebih dari waktu sekarang.", "error");
       return;
     }
 

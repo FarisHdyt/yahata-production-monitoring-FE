@@ -41,6 +41,13 @@ function getDefaultPicForMachine(shiftName, machineName) {
   return normalJason ? normalJason.pic : "";
 }
 
+// PIC default: master production dulu (bisa diubah user), baru tabel default bawaan.
+function resolveDefaultPic(masters, shiftName, machineName) {
+  const m = masters.find((item) => item.machine === machineName);
+  const fromMaster = shiftName === "Shift 1" ? m?.picShift1 : m?.picShift2;
+  return fromMaster || getDefaultPicForMachine(shiftName, machineName) || "";
+}
+
 function formatNumber(val) {
   return Number(val || 0).toLocaleString("id-ID");
 }
@@ -124,9 +131,7 @@ export default function ShiftPic() {
       setPic(existing.pic || "");
       setNotes(existing.notes || "");
     } else {
-      const fromMaster = masters.find((m) => m.machine === machine);
-      const masterPic = shift === "Shift 1" ? fromMaster?.picShift1 : fromMaster?.picShift2;
-      setPic(masterPic || getDefaultPicForMachine(shift, machine));
+      setPic(resolveDefaultPic(masters, shift, machine));
       setNotes("");
     }
   }, [date, shift, machine, records, masters, hasLoadedData]);
@@ -161,21 +166,27 @@ export default function ShiftPic() {
     const currentDateShiftMap = new Map(
       records.filter((r) => r.date === date && r.shift === shift).map((r) => [r.machine, r])
     );
+    // Mesin tanpa PIC tidak ikut dikirim (sebelumnya disimpan sebagai PIC "-", dianggap sudah
+    // ditugaskan dan menutup PIC default). Catatan lama tidak dihapus.
     const assignments = MACHINES.map((mName) => {
       const prev = currentDateShiftMap.get(mName);
-      const defaultPic = getDefaultPicForMachine(shift, mName);
+      const defaultPic = resolveDefaultPic(masters, shift, mName);
       return {
         machine: mName,
-        pic: prev?.pic || defaultPic || "-",
+        pic: prev?.pic || defaultPic,
         notes: prev?.notes || (ONE_SHIFT_RED_MACHINES.has(mName) ? "Running 1 shift (jadwal)" : ""),
       };
-    });
+    }).filter((item) => item.pic);
+    if (assignments.length === 0) {
+      showNotification("Tidak ada PIC default untuk shift ini.", "error");
+      return;
+    }
     setSaving(true);
     try {
       await bulkSaveShiftAssignments(date, shift, assignments);
       await reloadAll(false);
       try { window.dispatchEvent(new Event("yahata-storage-updated")); } catch {}
-      showNotification(`Berhasil mengisi ${MACHINES.length} mesin untuk ${shift}.`);
+      showNotification(`Berhasil mengisi ${assignments.length} mesin untuk ${shift}.`);
     } catch (err) {
       showNotification(err?.message || "Gagal auto-isi PIC shift.", "error");
     } finally {
@@ -209,7 +220,7 @@ export default function ShiftPic() {
   const activeShiftRecords = useMemo(() => {
     return MACHINES.map((mName) => {
       const saved = records.find((r) => r.date === date && r.shift === shift && r.machine === mName);
-      const fallbackPic = getDefaultPicForMachine(shift, mName);
+      const fallbackPic = resolveDefaultPic(masters, shift, mName);
       const effectivePic = saved?.pic || fallbackPic || "-";
       const prodOutput = productionRecords
         .filter(
@@ -233,7 +244,7 @@ export default function ShiftPic() {
         prodOutput,
       };
     });
-  }, [records, productionRecords, date, shift]);
+  }, [records, productionRecords, masters, date, shift]);
 
   const manpowerSummary = useMemo(() => {
     const map = new Map();

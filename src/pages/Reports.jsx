@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { MACHINES, DOWNTIME_CATEGORIES } from "../config";
+import { MACHINES, DOWNTIME_CATEGORIES, SHIFTS } from "../config";
+import { machineKpi, shiftKeyByTime } from "../kpi.js";
 import FormingAnalyticsDashboard from "../components/FormingAnalyticsDashboard";
 import Skeleton from "../components/Skeleton.jsx";
 import useDelayedLoading from "../hooks/useDelayedLoading.js";
@@ -15,16 +16,17 @@ const PRODUCTION_STORAGE_KEY = "yahataProductionRecords";
 const MASTER_STORAGE_KEY = "yahataMasterProduction";
 const SHIFT_PIC_STORAGE_KEY = "yahataShiftPicRecords";
 
-// Handover Shift 1 ke Shift 2 (14:00 - 14:15) masuk ke Shift 1
+// Shift mengikuti SHIFTS di config.js (Shift 1 06:00-15:00, Shift 2 15:00-23:00),
+// sama dengan aturan backend (berdasarkan jam mulai downtime).
 function getShift(dateString) {
-  if (!dateString) return "Di luar shift";
-  const date = new Date(dateString);
-  if (!Number.isFinite(date.getTime())) return "Di luar shift";
-  const minutes = date.getHours() * 60 + date.getMinutes();
+  const key = shiftKeyByTime(dateString);
+  const found = SHIFTS.find((shift) => shift.key === key);
+  return found ? found.name : "Di luar shift";
+}
 
-  if (minutes >= 360 && minutes <= 855) return "Shift 1";
-  if (minutes > 855 && minutes < 1380) return "Shift 2";
-  return "Di luar shift";
+// Utamakan shift dari backend; jam browser hanya fallback.
+function getEventShift(item) {
+  return item?.shift || getShift(item?.startAt);
 }
 
 function normalizeProductionShift(shiftVal) {
@@ -161,7 +163,7 @@ export default function Reports() {
     return downtimeRecords
       .filter((item) => {
         const eventDate = item.startAt?.slice(0, 10);
-        const eventShift = getShift(item.startAt);
+        const eventShift = getEventShift(item);
 
         return (
           (!startDate || eventDate >= startDate) &&
@@ -212,19 +214,7 @@ export default function Reports() {
     [filteredProduction]
   );
 
-  const activeDatesCount = useMemo(() => {
-    const dateSet = new Set([
-      ...filteredProduction.map((p) => p.date).filter(Boolean),
-      ...filteredRecords.map((d) => d.startAt?.slice(0, 10)).filter(Boolean),
-    ]);
-    return Math.max(1, dateSet.size);
-  }, [filteredProduction, filteredRecords]);
-
   const machineSummary = useMemo(() => {
-    const minutesPerDay =
-      shiftFilter === "Shift 1" ? 480 : shiftFilter === "Shift 2" ? 420 : 480;
-    const effectiveMinutes = minutesPerDay * activeDatesCount;
-
     const targetMachines =
       machineFilter === "all" ? MACHINES : [machineFilter];
 
@@ -244,15 +234,18 @@ export default function Reports() {
         );
 
         const rpm = Number(master?.rpm || 0);
-        const pcsPerRev = Number(master?.pcsPerRev || 1) || 1;
-        const targetOutput = rpm > 0 ? Math.round(rpm * pcsPerRev * effectiveMinutes) : 0;
 
-        const productivity =
-          targetOutput > 0 ? (actualOutput / targetOutput) * 100 : null;
-        const efficiency =
-          effectiveMinutes > 0
-            ? Math.max(0, ((effectiveMinutes - dtMinutes) / effectiveMinutes) * 100)
-            : 100;
+        // Target dari record produksi (rpm x menit), jam efektif dari shift aktif MESIN INI
+        // (bukan jumlah tanggal semua mesin). Tanpa data -> efisiensi null (tampil "—").
+        const calc = machineKpi({
+          records: prodList,
+          downtimes: dtList,
+          downtimeMinutes: dtMinutes,
+          pcsPerRevolution: master?.pcsPerRev,
+        });
+        const targetOutput = calc.target || 0;
+        const productivity = calc.productivity;
+        const efficiency = calc.efficiency;
 
         const partNumbers = [
           ...new Set(
@@ -295,7 +288,7 @@ export default function Reports() {
           dtCount: dtList.length,
           efficiency,
           pic: allPics.join(", ") || "-",
-          hasActivity: prodList.length > 0 || dtList.length > 0 || Boolean(master?.partNumber),
+          hasActivity: prodList.length > 0 || dtList.length > 0,
         };
       })
       .filter((row) => machineFilter !== "all" || row.hasActivity);
@@ -306,18 +299,18 @@ export default function Reports() {
     shiftPicRecords,
     machineFilter,
     shiftFilter,
-    activeDatesCount,
     startDate,
     endDate,
   ]);
 
   const categorySummary = useMemo(() => {
-    return DOWNTIME_CATEGORIES.filter(
-      (category) => category !== "Running Production"
-    )
-      .map((category) => {
+    return DOWNTIME_CATEGORIES.filter((category) => category.code !== 1)
+      .map((categoryItem) => {
+        const category = categoryItem.name;
         const matching = filteredRecords.filter(
-          (item) => item.category === category
+          (item) =>
+            item.category === categoryItem.name ||
+            String(item.category) === String(categoryItem.code)
         );
 
         const minutes = matching.reduce(
@@ -338,7 +331,7 @@ export default function Reports() {
   const shiftSummary = useMemo(() => {
     return ["Shift 1", "Shift 2"].map((shift) => {
       const matching = filteredRecords.filter(
-        (item) => getShift(item.startAt) === shift
+        (item) => getEventShift(item) === shift
       );
 
       return {
@@ -376,7 +369,7 @@ export default function Reports() {
       ],
       ...filteredRecords.map((item) => [
         item.startAt ? new Date(item.startAt).toLocaleDateString("id-ID") : "-",
-        getShift(item.startAt),
+        getEventShift(item),
         item.machine,
         item.category,
         item.startAt ? new Date(item.startAt).toLocaleString("id-ID") : "-",
@@ -478,7 +471,7 @@ export default function Reports() {
         row.productivity !== null ? `${row.productivity.toFixed(1)}%` : "-",
         row.dtMinutes,
         row.dtCount,
-        `${row.efficiency.toFixed(1)}%`,
+        row.efficiency !== null ? `${row.efficiency.toFixed(1)}%` : "-",
         row.pic,
       ]),
       [],
@@ -529,7 +522,7 @@ export default function Reports() {
         ? [["Tidak ada catatan downtime pada periode ini"]]
         : filteredRecords.map((item) => [
             item.startAt ? new Date(item.startAt).toLocaleDateString("id-ID") : "-",
-            getShift(item.startAt),
+            getEventShift(item),
             item.machine,
             item.category,
             item.startAt ? new Date(item.startAt).toLocaleString("id-ID") : "-",
@@ -742,7 +735,7 @@ export default function Reports() {
                     <td>{row.targetOutput > 0 ? `${formatNumber(row.targetOutput)} pcs` : "—"}</td>
                     <td>{row.productivity !== null ? `${row.productivity.toFixed(1)}%` : "—"}</td>
                     <td>{row.dtMinutes > 0 ? formatDuration(row.dtMinutes) : "0 menit"}</td>
-                    <td><strong>{row.efficiency.toFixed(1)}%</strong></td>
+                    <td><strong>{row.efficiency !== null ? `${row.efficiency.toFixed(1)}%` : "—"}</strong></td>
                     <td>{row.pic}</td>
                   </tr>
                 ))
@@ -926,7 +919,7 @@ export default function Reports() {
                 filteredRecords.map((item) => (
                   <tr key={item.id}>
                     <td>{item.startAt ? formatDate(item.startAt.slice(0, 10)) : "-"}</td>
-                    <td>{getShift(item.startAt)}</td>
+                    <td>{getEventShift(item)}</td>
                     <td><strong>{item.machine}</strong></td>
                     <td>{item.category}</td>
                     <td>

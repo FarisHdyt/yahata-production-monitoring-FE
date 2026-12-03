@@ -336,8 +336,10 @@ function buildMergedMasters(apiMasters) {
       ...def,
       ...api,
       partNumber: api.partNumber || def.partNumber || "",
-      rpm: api.rpm ?? def.rpm ?? 0,
-      pcsPerRev: api.pcsPerRev ?? def.pcsPerRev ?? 1,
+      // RPM/pcs ikut sumbernya part number: master backend bila sudah ada, jika tidak default Excel
+      // (sebelumnya part default tampil dengan RPM 0 dari backend yang masih kosong).
+      rpm: hasApiData ? (api.rpm ?? 0) : (def.rpm ?? 0),
+      pcsPerRev: hasApiData ? (api.pcsPerRev ?? 1) : (def.pcsPerRev ?? 1),
       customer: api.customer || def.customer || "",
       sizePart: api.sizePart || def.sizePart || "",
       picShift1: api.picShift1 || def.picShift1 || "",
@@ -399,6 +401,14 @@ export default function MasterProduction() {
     [selectedMachine]
   );
 
+  // Daftar part: utamakan data dari backend; default Excel hanya cadangan.
+  const currentPartOptions = useMemo(() => {
+    const fromMaster = masters.find((item) => item.machine === selectedMachine)?.partOptions;
+    return Array.isArray(fromMaster) && fromMaster.length > 0
+      ? fromMaster
+      : currentDefault?.partOptions || [];
+  }, [masters, selectedMachine, currentDefault]);
+
   useEffect(() => {
     if (loading || (loadError && !hasLoadedData)) return;
     const existing =
@@ -447,7 +457,7 @@ export default function MasterProduction() {
 
   const handleSelectPartPreset = (chosenPartNo) => {
     setPartNumber(chosenPartNo);
-    const preset = currentDefault?.partOptions?.find(
+    const preset = currentPartOptions.find(
       (opt) => opt.partNo === chosenPartNo
     );
     if (preset) {
@@ -473,7 +483,7 @@ export default function MasterProduction() {
       sizePart: sizePart.trim(),
       picShift1: picShift1.trim(),
       picShift2: picShift2.trim(),
-      partOptions: currentDefault?.partOptions || [],
+      partOptions: currentPartOptions,
       isConfigured: true,
     };
 
@@ -626,14 +636,14 @@ export default function MasterProduction() {
             </select>
           </label>
 
-          {!loading && (!loadError || hasLoadedData) && currentDefault?.partOptions?.length > 0 && (
+          {!loading && (!loadError || hasLoadedData) && currentPartOptions.length > 0 && (
             <label>
-              Pilih Part ({currentDefault.partOptions.length})
+              Pilih Part ({currentPartOptions.length})
               <select
                 value={partNumber}
                 onChange={(e) => handleSelectPartPreset(e.target.value)}
               >
-                {currentDefault.partOptions.map((opt, idx) => (
+                {currentPartOptions.map((opt, idx) => (
                   <option key={`${opt.partNo}-${idx}`} value={opt.partNo}>
                     {opt.partNo} ({opt.rpm} RPM)
                   </option>
