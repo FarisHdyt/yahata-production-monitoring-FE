@@ -703,7 +703,7 @@ export default function Dashboard() {
                     <div className="panel-header">
                         <div>
                             <h2>Downtime Overview</h2>
-                            <p>Kategori 2–13 (handover 14:00–14:15 masuk Shift 1)</p>
+                            <p>Kategori 2–13 (dihitung pada shift saat kejadian dimulai)</p>
                         </div>
                     </div>
 

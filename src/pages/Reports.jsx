@@ -847,7 +847,7 @@ export default function Reports() {
 
           <div className="rp-info-note">
             Downtime lintas shift dihitung seluruhnya pada shift ketika
-            kejadian dimulai (handover 14:00–14:15 masuk Shift 1).
+            kejadian dimulai (mulai sebelum 15:00 = Shift 1, mulai 15:00 ke atas = Shift 2).
           </div>
         </div>
       </section>
