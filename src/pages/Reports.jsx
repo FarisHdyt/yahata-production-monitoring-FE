@@ -4,6 +4,7 @@ import { machineKpi, shiftKeyByTime } from "../kpi.js";
 import FormingAnalyticsDashboard from "../components/FormingAnalyticsDashboard";
 import Skeleton from "../components/Skeleton.jsx";
 import useDelayedLoading from "../hooks/useDelayedLoading.js";
+import { downloadXlsx } from "../xlsx.js";
 import {
   fetchDowntimeEvents,
   fetchMasters,
@@ -71,32 +72,16 @@ function formatDate(date) {
   });
 }
 
-function downloadCSV(filename, rows) {
-  const csvBody = rows
-    .map((row) =>
-      row
-        .map((cell) => {
-          const value = String(cell ?? "").replace(/"/g, '""');
-          return `"${value}"`;
-        })
-        .join(",")
-    )
-    .join("\r\n");
+// "2026-12-07" -> "07/12/2026"
+function formatDateID(value) {
+  if (!value) return "";
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : String(value);
+}
 
-  const csvWithExcelSep = `sep=,\r\n${csvBody}`;
-
-  const blob = new Blob(["\uFEFF" + csvWithExcelSep], {
-    type: "text/csv;charset=utf-8;",
-  });
-
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-
-  link.href = url;
-  link.download = filename;
-  link.click();
-
-  URL.revokeObjectURL(url);
+function formatStamp(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 export default function Reports() {
@@ -353,192 +338,180 @@ export default function Reports() {
     refreshAllData();
   };
 
-  const exportDowntime = () => {
-    const rows = [
-      [
-        "Tanggal",
-        "Shift",
-        "Mesin",
-        "Kategori Downtime",
-        "Mulai",
-        "Selesai",
-        "Durasi (Menit)",
-        "PIC",
-        "Catatan",
-        "Status",
-      ],
-      ...filteredRecords.map((item) => [
-        item.startAt ? new Date(item.startAt).toLocaleDateString("id-ID") : "-",
-        getEventShift(item),
-        item.machine,
-        item.category,
-        item.startAt ? new Date(item.startAt).toLocaleString("id-ID") : "-",
-        item.endAt
-          ? new Date(item.endAt).toLocaleString("id-ID")
-          : "Masih berlangsung",
-        getDuration(item.startAt, item.endAt),
-        item.pic || "-",
-        item.notes || "-",
-        item.endAt ? "Selesai" : "Aktif",
-      ]),
-    ];
+  // ---------- Export Excel (.xlsx) ----------
 
-    downloadCSV("Yahata_Downtime_Report.csv", rows);
+  const fileDate =
+    startDate && endDate
+      ? startDate === endDate
+        ? startDate
+        : `${startDate}_to_${endDate}`
+      : "All";
+
+  const customerOf = (machine, partNumber) => {
+    const master = masters.find((m) => m.machine === machine);
+    if (!master || !partNumber) return "";
+    const option = (master.partOptions || []).find((p) => p.partNo === partNumber);
+    if (option?.customer) return option.customer;
+    return master.partNumber === partNumber ? master.customer || "" : "";
   };
 
-  const exportProduction = () => {
-    const rows = [
-      [
-        "Tanggal",
-        "Shift",
-        "Mesin",
-        "Part Number",
-        "Jam Mulai",
-        "Jam Selesai",
-        "Counter Awal",
-        "Counter Akhir",
-        "Output Aktual (pcs)",
-        "PIC",
-        "Catatan",
-      ],
-      ...filteredProduction.map((item) => [
-        item.date || "-",
-        normalizeProductionShift(item.shift),
-        item.machine,
-        item.partNumber || "-",
-        item.startTime || "-",
-        item.endTime || "-",
-        item.counterStart ?? "-",
-        item.counterEnd ?? "-",
-        Number(item.output || 0),
-        item.pic || "-",
-        item.notes || "-",
-      ]),
-      [],
-      ["Total Output (pcs)", "", "", "", "", "", "", "", totalProductionOutput, "", ""],
-    ];
+  const reportInfo = () => [
+    "PT Yahata Fastener Indonesia - Area Forming",
+    `Periode: ${formatDateID(startDate) || "Awal"} s/d ${formatDateID(endDate) || "Akhir"}   |   Shift: ${
+      shiftFilter === "all" ? "Semua Shift" : shiftFilter
+    }   |   Mesin: ${machineFilter === "all" ? "Semua Mesin" : machineFilter}`,
+    `Dibuat: ${formatStamp()}`,
+  ];
 
-    downloadCSV("Yahata_Production_Report.csv", rows);
+  const machineSheet = () => ({
+    name: "Ringkasan Mesin",
+    title: "Ringkasan Performa per Mesin",
+    info: reportInfo(),
+    columns: [
+      { header: "Mesin", width: 15, type: "text" },
+      { header: "Part Number", width: 26, type: "text" },
+      { header: "RPM Standar", width: 12, type: "int" },
+      { header: "Total Output (pcs)", width: 16, type: "int" },
+      { header: "Target Estimasi (pcs)", width: 18, type: "int" },
+      { header: "Productivity (%)", width: 14, type: "pct" },
+      { header: "Total Downtime (menit)", width: 18, type: "int" },
+      { header: "Kejadian Downtime", width: 15, type: "int" },
+      { header: "Efficiency (%)", width: 13, type: "pct" },
+      { header: "PIC", width: 30, type: "wrap" },
+    ],
+    rows: machineSummary.map((row) => [
+      row.machine,
+      row.partNumber,
+      row.rpm || null,
+      row.actualOutput,
+      row.targetOutput || null,
+      row.productivity,
+      row.dtMinutes,
+      row.dtCount,
+      row.efficiency,
+      row.pic,
+    ]),
+    totalRow: [
+      "Total",
+      "",
+      "",
+      machineSummary.reduce((sum, row) => sum + Number(row.actualOutput || 0), 0),
+      machineSummary.reduce((sum, row) => sum + Number(row.targetOutput || 0), 0),
+      "",
+      machineSummary.reduce((sum, row) => sum + Number(row.dtMinutes || 0), 0),
+      machineSummary.reduce((sum, row) => sum + Number(row.dtCount || 0), 0),
+      "",
+      "",
+    ],
+    emptyMessage: "Tidak ada aktivitas mesin pada periode ini.",
+  });
+
+  const productionSheet = () => ({
+    name: "Produksi",
+    title: "Laporan Hasil Produksi",
+    info: reportInfo(),
+    columns: [
+      { header: "Tanggal", width: 13, type: "date" },
+      { header: "Shift", width: 10, type: "textc" },
+      { header: "Mesin", width: 15, type: "text" },
+      { header: "Part Number", width: 24, type: "text" },
+      { header: "Customer", width: 34, type: "text" },
+      { header: "Jam Mulai", width: 11, type: "textc" },
+      { header: "Jam Selesai", width: 11, type: "textc" },
+      { header: "Counter Awal", width: 14, type: "int" },
+      { header: "Counter Akhir", width: 14, type: "int" },
+      { header: "Output Aktual (pcs)", width: 16, type: "int" },
+      { header: "PIC", width: 20, type: "text" },
+      { header: "Catatan", width: 36, type: "wrap" },
+    ],
+    rows: filteredProduction.map((item) => [
+      item.date || "-",
+      normalizeProductionShift(item.shift),
+      item.machine,
+      item.partNumber || "-",
+      customerOf(item.machine, item.partNumber) || "-",
+      item.startTime || "-",
+      item.endTime || "-",
+      item.counterStart ?? null,
+      item.counterEnd ?? null,
+      Number(item.output || 0),
+      item.pic || "-",
+      item.notes || "",
+    ]),
+    totalRow: ["Total Output (pcs)", "", "", "", "", "", "", "", "", totalProductionOutput, "", ""],
+    emptyMessage: "Tidak ada catatan produksi pada periode ini.",
+  });
+
+  const downtimeSheet = () => ({
+    name: "Downtime",
+    title: "Laporan Kejadian Downtime",
+    info: reportInfo(),
+    columns: [
+      { header: "Tanggal", width: 13, type: "date" },
+      { header: "Shift", width: 10, type: "textc" },
+      { header: "Mesin", width: 15, type: "text" },
+      { header: "Kategori Downtime", width: 34, type: "text" },
+      { header: "Mulai", width: 18, type: "datetime" },
+      { header: "Selesai", width: 20, type: "datetime" },
+      { header: "Durasi (menit)", width: 14, type: "int" },
+      { header: "PIC", width: 20, type: "text" },
+      { header: "Catatan", width: 36, type: "wrap" },
+      { header: "Status", width: 11, type: "textc" },
+    ],
+    rows: filteredRecords.map((item) => [
+      item.startAt || "-",
+      getEventShift(item),
+      item.machine,
+      item.category,
+      item.startAt || "-",
+      item.endAt || "Masih berlangsung",
+      getDuration(item.startAt, item.endAt),
+      item.pic || "-",
+      item.notes || "",
+      item.endAt ? "Selesai" : "Aktif",
+    ]),
+    totalRow: ["Total", "", "", "", "", "", totalMinutes, "", "", ""],
+    emptyMessage: "Tidak ada catatan downtime pada periode ini.",
+  });
+
+  const categorySheet = () => ({
+    name: "Downtime per Kategori",
+    title: "Ringkasan Downtime per Kategori",
+    info: reportInfo(),
+    columns: [
+      { header: "Kategori Downtime", width: 40, type: "text" },
+      { header: "Jumlah Kejadian", width: 16, type: "int" },
+      { header: "Total Durasi (menit)", width: 20, type: "int" },
+    ],
+    rows: categorySummary.map((item) => [item.category, item.count, item.minutes]),
+    totalRow: ["Total Downtime", filteredRecords.length, totalMinutes],
+    emptyMessage: "Tidak ada downtime pada periode ini.",
+  });
+
+  const runExport = (filename, buildSheets) => {
+    try {
+      downloadXlsx(filename, buildSheets());
+    } catch (err) {
+      setLoadError(err?.message || "Gagal membuat file Excel.");
+    }
   };
 
-  const exportCategorySummary = () => {
-    const rows = [
-      ["Kategori Downtime", "Jumlah Kejadian", "Total Durasi (Menit)"],
-      ...categorySummary.map((item) => [
-        item.category,
-        item.count,
-        item.minutes,
-      ]),
-      [],
-      ["Total Downtime", filteredRecords.length, totalMinutes],
-    ];
+  const exportDowntime = () =>
+    runExport(`Yahata_Downtime_Report_${fileDate}.xlsx`, () => [downtimeSheet()]);
 
-    downloadCSV("Yahata_Downtime_Summary.csv", rows);
-  };
+  const exportProduction = () =>
+    runExport(`Yahata_Production_Report_${fileDate}.xlsx`, () => [productionSheet()]);
 
-  const exportCompleteReport = () => {
-    const periodLabel = `${startDate || "Awal"} s/d ${endDate || "Akhir"}`;
-    const rows = [
-      ["LAPORAN LENGKAP PRODUKSI & DOWNTIME - PT YAHATA FASTENER INDONESIA"],
-      [
-        "Periode",
-        periodLabel,
-        "Shift",
-        shiftFilter === "all" ? "Semua Shift" : shiftFilter,
-        "Mesin",
-        machineFilter === "all" ? "Semua Mesin" : machineFilter,
-      ],
-      [],
-      ["1. RINGKASAN PERFORMA PER MESIN"],
-      [
-        "Mesin",
-        "Part Number",
-        "RPM Standar",
-        "Total Output (pcs)",
-        "Target Estimasi (pcs)",
-        "Productivity (%)",
-        "Total Downtime (Menit)",
-        "Kejadian Downtime",
-        "Efficiency (%)",
-        "PIC",
-      ],
-      ...machineSummary.map((row) => [
-        row.machine,
-        row.partNumber,
-        row.rpm || "-",
-        row.actualOutput,
-        row.targetOutput || "-",
-        row.productivity !== null ? `${row.productivity.toFixed(1)}%` : "-",
-        row.dtMinutes,
-        row.dtCount,
-        row.efficiency !== null ? `${row.efficiency.toFixed(1)}%` : "-",
-        row.pic,
-      ]),
-      [],
-      ["2. DETAIL HASIL PRODUKSI"],
-      [
-        "Tanggal",
-        "Shift",
-        "Mesin",
-        "Part Number",
-        "Jam Mulai",
-        "Jam Selesai",
-        "Counter Awal",
-        "Counter Akhir",
-        "Output Aktual (pcs)",
-        "PIC",
-        "Catatan",
-      ],
-      ...(filteredProduction.length === 0
-        ? [["Tidak ada catatan produksi pada periode ini"]]
-        : filteredProduction.map((item) => [
-            item.date || "-",
-            normalizeProductionShift(item.shift),
-            item.machine,
-            item.partNumber || "-",
-            item.startTime || "-",
-            item.endTime || "-",
-            item.counterStart ?? "-",
-            item.counterEnd ?? "-",
-            Number(item.output || 0),
-            item.pic || "-",
-            item.notes || "-",
-          ])),
-      [],
-      ["3. DETAIL KEJADIAN DOWNTIME"],
-      [
-        "Tanggal",
-        "Shift",
-        "Mesin",
-        "Kategori Downtime",
-        "Mulai",
-        "Selesai",
-        "Durasi (Menit)",
-        "PIC",
-        "Catatan",
-        "Status",
-      ],
-      ...(filteredRecords.length === 0
-        ? [["Tidak ada catatan downtime pada periode ini"]]
-        : filteredRecords.map((item) => [
-            item.startAt ? new Date(item.startAt).toLocaleDateString("id-ID") : "-",
-            getEventShift(item),
-            item.machine,
-            item.category,
-            item.startAt ? new Date(item.startAt).toLocaleString("id-ID") : "-",
-            item.endAt
-              ? new Date(item.endAt).toLocaleString("id-ID")
-              : "Masih berlangsung",
-            getDuration(item.startAt, item.endAt),
-            item.pic || "-",
-            item.notes || "-",
-            item.endAt ? "Selesai" : "Aktif",
-          ])),
-    ];
+  const exportCategorySummary = () =>
+    runExport(`Yahata_Downtime_Summary_${fileDate}.xlsx`, () => [categorySheet()]);
 
-    const fileDate = startDate === endDate ? startDate : `${startDate}_to_${endDate}`;
-    downloadCSV(`Yahata_Full_Report_${fileDate || "All"}.csv`, rows);
-  };
+  const exportCompleteReport = () =>
+    runExport(`Yahata_Full_Report_${fileDate}.xlsx`, () => [
+      machineSheet(),
+      productionSheet(),
+      downtimeSheet(),
+      categorySheet(),
+    ]);
 
   return (
     <div className="rp-page">
@@ -564,7 +537,7 @@ export default function Reports() {
             style={{ background: "#0f2c59", color: "#fff", borderColor: "#0f2c59" }}
             onClick={exportCompleteReport}
           >
-            ↓ Export Full Report CSV
+            ↓ Export Full Report (Excel)
           </button>
         </div>
       </div>
@@ -698,7 +671,7 @@ export default function Reports() {
             <h2>Machine Performance & Production Summary</h2>
             <p>Rekap gabungan output aktual, target, downtime, dan PIC per mesin.</p>
           </div>
-          <button onClick={exportCompleteReport}>↓ Export Semua Data CSV</button>
+          <button onClick={exportCompleteReport}>↓ Export Semua Data (Excel)</button>
         </div>
 
         <div className="rp-table-wrap">
@@ -752,7 +725,7 @@ export default function Reports() {
             <p>Rincian pencatatan hasil produksi berdasarkan filter laporan.</p>
           </div>
 
-          <button onClick={exportProduction}>↓ Export Production CSV</button>
+          <button onClick={exportProduction}>↓ Export Production (Excel)</button>
         </div>
 
         <div className="rp-table-wrap">
@@ -812,7 +785,7 @@ export default function Reports() {
               <h2>Downtime by Category</h2>
               <p>Distribusi durasi berdasarkan kategori.</p>
             </div>
-            <button onClick={exportCategorySummary}>Export CSV</button>
+            <button onClick={exportCategorySummary}>↓ Export Excel</button>
           </div>
 
           {showSkeleton ? (
@@ -886,7 +859,7 @@ export default function Reports() {
             <p>Rincian kejadian downtime berdasarkan filter laporan.</p>
           </div>
 
-          <button onClick={exportDowntime}>↓ Export Downtime CSV</button>
+          <button onClick={exportDowntime}>↓ Export Downtime (Excel)</button>
         </div>
 
         <div className="rp-table-wrap">
