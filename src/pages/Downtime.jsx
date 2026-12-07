@@ -101,7 +101,7 @@ function findAssignedPicForDowntime(shiftPicList, startAtText, machine) {
   return found?.pic || "";
 }
 
-export default function Downtime() {
+export default function Downtime({ isAdmin = false }) {
   const [events, setEvents] = useState([]);
   const [shiftPicList, setShiftPicList] = useState([]);
   const [productionList, setProductionList] = useState([]);
@@ -575,7 +575,7 @@ export default function Downtime() {
                     <td>
                       <div className="dt-actions">
                         <button onClick={() => openEditForm(event)} disabled={saving}>Edit</button>
-                        <button className="delete" onClick={() => deleteEvent(event)} disabled={saving}>Hapus</button>
+                        {isAdmin && <button className="delete" onClick={() => deleteEvent(event)} disabled={saving}>Hapus</button>}
                       </div>
                     </td>
                   </tr>

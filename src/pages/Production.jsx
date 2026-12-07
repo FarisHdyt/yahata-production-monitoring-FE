@@ -76,7 +76,7 @@ function normalizeShiftLabel(shiftVal) {
   return String(shiftVal || "-");
 }
 
-export default function Production() {
+export default function Production({ isAdmin = false }) {
   const [records, setRecords] = useState([]);
   const [masters, setMasters] = useState([]);
   const [shiftPicRecords, setShiftPicRecords] = useState([]);
@@ -321,6 +321,8 @@ export default function Production() {
   };
 
   const handleDelete = async (id) => {
+    if (!window.confirm("Hapus catatan produksi ini secara permanen?")) return;
+
     setSaving(true);
     try {
       await deleteProductionRecord(id);
@@ -504,15 +506,15 @@ export default function Production() {
                 <th>OUTPUT</th>
                 <th>PIC</th>
                 <th>CATATAN</th>
-                <th>AKSI</th>
+                {isAdmin && <th>AKSI</th>}
               </tr>
             </thead>
             <tbody>
               {showSkeleton ? (
-                <Skeleton variant="table" rows={5} columns={9} />
+                <Skeleton variant="table" rows={5} columns={isAdmin ? 9 : 8} />
               ) : isInitialPending ? null : visibleRecords.length === 0 ? (
                 <tr>
-                  <td colSpan="9" className="rp-empty">
+                  <td colSpan={isAdmin ? 9 : 8} className="rp-empty">
                     {loadError && !hasLoadedData
                       ? "Data produksi gagal dimuat dari backend."
                       : "Belum ada catatan produksi untuk filter ini."}
@@ -529,11 +531,13 @@ export default function Production() {
                     <td><strong>{formatNumber(item.output)} pcs</strong></td>
                     <td>{item.pic || "-"}</td>
                     <td>{item.notes || "—"}</td>
-                    <td>
-                      <button type="button" className="prod-delete-btn" onClick={() => handleDelete(item.id)} disabled={saving}>
-                        Hapus
-                      </button>
-                    </td>
+                    {isAdmin && (
+                      <td>
+                        <button type="button" className="prod-delete-btn" onClick={() => handleDelete(item.id)} disabled={saving}>
+                          Hapus
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))
               )}

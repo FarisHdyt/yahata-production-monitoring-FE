@@ -53,7 +53,7 @@ function formatNumber(val) {
   return Number(val || 0).toLocaleString("id-ID");
 }
 
-export default function ShiftPic() {
+export default function ShiftPic({ isAdmin = false }) {
   const [records, setRecords] = useState([]);
   const [productionRecords, setProductionRecords] = useState([]);
   const [masters, setMasters] = useState([]);
@@ -205,18 +205,16 @@ export default function ShiftPic() {
   };
 
   const handleDeleteRecord = async (record) => {
+    if (!record?.recordId) {
+      showNotification("Penugasan default belum tersimpan dan tidak dapat dihapus.", "error");
+      return;
+    }
+
     const confirmed = window.confirm("Yakin ingin menghapus penugasan PIC ini?");
     if (!confirmed) return;
     setSaving(true);
     try {
-      if (record?.id && !String(record.id).startsWith(`${date}__${shift}__`)) {
-        await deleteShiftAssignment(record.id);
-      } else if (record?.id) {
-        // fallback: try bulk delete for machine
-        await bulkSaveShiftAssignments(date, shift, [{ machine: record.machine, pic: "", notes: "" }]);
-      } else {
-        await bulkSaveShiftAssignments(date, shift, [{ machine: record.machine, pic: "", notes: "" }]);
-      }
+      await deleteShiftAssignment(record.recordId);
       await reloadAll(false);
       try { window.dispatchEvent(new Event("yahata-storage-updated")); } catch {}
       showNotification("Data penugasan PIC berhasil dihapus.");
@@ -366,7 +364,7 @@ export default function ShiftPic() {
                 <th>OUTPUT SHIFT</th>
                 <th>STATUS</th>
                 <th>CATATAN</th>
-                <th>AKSI</th>
+                {isAdmin && <th>AKSI</th>}
               </tr>
             </thead>
             <tbody>
@@ -389,11 +387,13 @@ export default function ShiftPic() {
                   <td>{formatNumber(row.prodOutput)} pcs</td>
                   <td>{row.isSaved ? "Tersimpan" : "Default (belum disimpan)"}</td>
                   <td>{row.notes || (row.oneShiftRule ? "Running 1 shift (jadwal)" : "—")}</td>
-                  <td>
-                    {row.isSaved ? (
-                      <button type="button" onClick={() => handleDeleteRecord(row)} disabled={saving}>Hapus</button>
-                    ) : "—"}
-                  </td>
+                  {isAdmin && (
+                    <td>
+                      {row.isSaved ? (
+                        <button type="button" onClick={() => handleDeleteRecord(row)} disabled={saving}>Hapus</button>
+                      ) : "—"}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

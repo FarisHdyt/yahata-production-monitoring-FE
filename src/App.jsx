@@ -456,7 +456,7 @@ export default function App() {
                 </header>
 
                 <div className="page-content">
-                    <ActiveComponent />
+                    <ActiveComponent isAdmin={session.role === "admin"} />
                 </div>
             </div>
         </div>

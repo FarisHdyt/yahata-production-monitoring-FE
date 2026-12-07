@@ -335,7 +335,6 @@ export default function Reports() {
     setEndDate(today);
     setShiftFilter("all");
     setMachineFilter("all");
-    refreshAllData();
   };
 
   // ---------- Export Excel (.xlsx) ----------
