@@ -62,8 +62,10 @@ function formatDate(value) {
   });
 }
 
-// Shift mengikuti SHIFTS di config.js (Shift 1 06:00-15:00, Shift 2 15:00-23:00),
-// sama dengan aturan backend (berdasarkan jam mulai downtime).
+// Shift mengikuti SHIFTS di config.js (Shift 1 06:00-15:00, Shift 2 14:00-23:00),
+// sama dengan aturan backend (berdasarkan jam mulai downtime). Jam tumpang tindih 14:00-15:00
+// (serah terima) MILIK SHIFT 1: downtime yang mulai di jam itu dihitung Shift 1 dan auto-PIC-nya
+// juga PIC Shift 1 (lihat shiftKeyOfMinute di kpi.js).
 function getShift(dateValue) {
   const key = shiftKeyByTime(dateValue);
   const found = SHIFTS.find((shift) => shift.key === key);

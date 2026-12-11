@@ -24,8 +24,10 @@ FITUR PROTOTYPE
 
 ATURAN SEMENTARA YANG DIGUNAKAN
 - Shift 1: 06:00-15:00.
-- Shift 2: 14:00-23:00.
-- Handover/briefing: 14:00-14:15; downtime dalam periode briefing dibebankan ke Shift 1.
+- Shift 2: 14:00-23:00 (jadwal kerja).
+- Serah terima/pertemuan: 14:00-15:00 (satu jam penuh). Jam ini MILIK SHIFT 1:
+  downtime yang mulai pada 14:00-14:59 dihitung Shift 1, dan catatan produksi Shift 2
+  baru boleh mulai 15:00. Aturan sama di backend (config/yahata.php, Shift.php).
 - Mesin di luar jadwal: sebelum 06:00 dan mulai 23:00.
 - Break total 60 menit dan waktu efektif 480 menit per shift.
 - Target 10.000 pcs/shift masih asumsi prototype (1.250 pcs/jam x 8 jam efektif), perlu konfirmasi PIC.
@@ -35,5 +37,5 @@ ATURAN SEMENTARA YANG DIGUNAKAN
 CATATAN
 - Ini prototype lokal satu browser/perangkat. LocalStorage tidak menyinkronkan data ke komputer lain.
 - Data pada browser disimpan terpisah menurut profil browser. Jangan gunakan data produksi perusahaan sungguhan tanpa izin perusahaan.
-- Jadwal hari Jumat, aturan detail overlap 14:15-15:00, target produksi, dan kategori downtime perlu dikonfirmasi dengan PIC.
+- Jadwal hari Jumat, aturan detail overlap 14:00-15:00, target produksi, dan kategori downtime perlu dikonfirmasi dengan PIC.
 - Tidak ada integrasi langsung ke mesin/PLC. Angka produksi dimasukkan manual dari counter bawaan mesin.

@@ -1,8 +1,8 @@
-
 import {
     SHIFTS,
     DOWNTIME_CATEGORIES
 } from "./config.js";
+import { isHandoverMinute, shiftKeyOfMinute } from "./kpi.js";
 
 // ==================================================
 // FORMAT
@@ -101,7 +101,8 @@ export const isCountedDowntime = event =>
     Number(event.category) !== 1 &&
     getDurationMinutes(event.start, event.end) > 0;
 
-// Shift ditentukan berdasarkan waktu mulai downtime.
+// Shift ditentukan berdasarkan waktu mulai downtime, memakai jadwal di config.js.
+// Jam tumpang tindih (14:00-14:59) milik Shift 1 (aturan ada di kpi.js: shiftKeyOfMinute).
 export function getDowntimeShiftKey(event) {
     if (!event?.start) return null;
 
@@ -109,39 +110,24 @@ export function getDowntimeShiftKey(event) {
 
     if (Number.isNaN(date.getTime())) return null;
 
-    const minute = date.getHours() * 60 + date.getMinutes();
-
-    if (minute >= 6 * 60 && minute < 15 * 60) {
-        return "shift1";
-    }
-
-    if (minute >= 15 * 60 && minute < 23 * 60) {
-        return "shift2";
-    }
-
-    return null;
+    return shiftKeyOfMinute(date.getHours() * 60 + date.getMinutes());
 }
 
+// Shift yang sedang berjalan. Pada jam serah terima (14:00-14:59) hasilnya Shift 1 dengan
+// isHandover = true, karena jam itu milik Shift 1 sementara Shift 2 sudah mulai.
 export function getCurrentShiftInfo(now = new Date()) {
     const minute = now.getHours() * 60 + now.getMinutes();
+    const key = shiftKeyOfMinute(minute);
 
-    if (minute >= 6 * 60 && minute < 15 * 60) {
-        return {
-            ...getShift("shift1"),
-            label: "Shift 1",
-            isHandover: false
-        };
-    }
+    if (!key) return null;
 
-    if (minute >= 15 * 60 && minute < 23 * 60) {
-        return {
-            ...getShift("shift2"),
-            label: "Shift 2",
-            isHandover: false
-        };
-    }
+    const shift = getShift(key);
 
-    return null;
+    return {
+        ...shift,
+        label: shift.name,
+        isHandover: isHandoverMinute(minute)
+    };
 }
 
 // Status tidak boleh otomatis Running hanya karena tidak ada downtime.
@@ -551,4 +537,3 @@ export function normalizeShiftRecords(source) {
 
     return [...byKey.values()];
 }
-

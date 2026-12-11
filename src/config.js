@@ -1,4 +1,3 @@
-
 // ==================================================
 // YAHATA PRODUCTION MONITORING
 // CONFIGURATION - FORMING AREA
@@ -22,7 +21,11 @@ export const MACHINES = [
     "ZH-30200"
 ];
 
-// Jadwal shift
+// Jadwal shift. Shift 2 mulai 14:00 sedangkan Shift 1 selesai 15:00, jadi 14:00-15:00 TUMPANG TINDIH
+// (pertemuan/serah terima satu jam penuh). Jam itu MILIK SHIFT 1: downtime yang mulai di jam itu
+// dihitung Shift 1 dan catatan produksi Shift 2 baru boleh mulai 15:00 (lihat kpi.js).
+// Urutan array menentukan pemilik jam tumpang tindih (yang lebih dulu menang) dan HARUS
+// sama dengan config/yahata.php di backend.
 export const SHIFTS = [
     {
         id: 1,
@@ -36,9 +39,9 @@ export const SHIFTS = [
         id: 2,
         key: "shift2",
         name: "Shift 2",
-        start: "15:00",
+        start: "14:00",
         end: "23:00",
-        schedule: "15:00 - 23:00"
+        schedule: "14:00 - 23:00"
     }
 ];
 

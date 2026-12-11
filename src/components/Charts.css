@@ -1,0 +1,422 @@
+/* ==========================================================
+   Grafik (BarChart.jsx) dan kontrol panel KPI Forming (Reports)
+   File ini dimuat oleh komponen yang memakainya. Beberapa aturan memakai !important
+   karena bw-theme.css memaksa semua <button> dan <input> berwarna putih.
+   ========================================================== */
+
+/* ---------- Grafik batang ---------- */
+
+.bc-wrap,
+.app-shell .page-content .bc-wrap {
+  position: relative;
+  width: 100%;
+  padding: 0 !important; /* bw-theme.css menambah padding pada elemen di .page-content; ukuran SVG harus = ukuran .bc-wrap */
+  margin: 0 !important;
+  border: 0;
+}
+
+.bc-wrap.bc-empty,
+.app-shell .page-content .bc-wrap.bc-empty {
+  padding: 24px 16px !important;
+  border: 1px dashed #d5dde8;
+}
+
+.bc-svg {
+  display: block;
+  overflow: visible;
+  font-family: inherit;
+}
+
+/* bw-theme.css memaksa semua <svg> di halaman: lebar minimal 680px (desktop), height:auto, max-width.
+   Di sini ukuran SVG dikunci sama dengan pembungkusnya (.bc-wrap) supaya skala viewBox selalu 1:1. */
+svg.bc-svg,
+.app-shell .page-content svg.bc-svg,
+.app-shell .rp-page svg.bc-svg {
+  display: block !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: 100% !important;
+}
+
+.bc-svg-abs {
+  position: absolute;
+  inset: 0;
+}
+
+.bc-grid {
+  stroke: #e9eef4;
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.bc-grid-base {
+  stroke: #cbd5e1;
+}
+
+.bc-axis-text {
+  fill: #64748b;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bc-label {
+  fill: #334155;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.bc-value {
+  fill: #0f172a;
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.bc-none {
+  fill: #94a3b8;
+  font-size: 13px;
+}
+
+.bc-bar {
+  transition: opacity 0.15s ease;
+}
+
+.bc-tone-neutral {
+  fill: #1769aa;
+}
+
+.bc-tone-met {
+  fill: #16a34a;
+}
+
+.bc-tone-below {
+  fill: #1e3a5f;
+}
+
+.bc-svg.has-hover .bc-col:not(.is-hover) .bc-bar {
+  opacity: 0.45;
+}
+
+.bc-col {
+  outline: none;
+}
+
+.bc-col.is-clickable {
+  cursor: pointer;
+}
+
+.bc-hit {
+  fill: transparent;
+}
+
+.bc-col.is-hover .bc-hit {
+  fill: rgba(23, 105, 170, 0.06);
+}
+
+.bc-col:focus-visible .bc-hit {
+  fill: rgba(23, 105, 170, 0.08);
+  stroke: #1769aa;
+  stroke-width: 1.5;
+}
+
+.bc-col.is-selected .bc-bar {
+  stroke: #0f172a;
+  stroke-width: 2;
+}
+
+.bc-col.is-selected .bc-label {
+  fill: #0f172a;
+  font-weight: 700;
+}
+
+.bc-target-line {
+  stroke: #dc2626;
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.bc-target-pill {
+  fill: #fef2f2;
+  stroke: #fecaca;
+  stroke-width: 1;
+}
+
+.bc-target-text {
+  fill: #b91c1c;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.bc-tooltip {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: max-content;
+  min-width: 120px;
+  max-width: min(260px, calc(100% - 8px));
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #0f172a;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25);
+  color: #f8fafc;
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+}
+
+.bc-tooltip.is-below {
+  transform: translate(-50%, 0);
+}
+
+/* !important + selektor panjang: bw-theme.css memaksa warna teks #111 pada semua elemen di .page-content. */
+/* Selektor bw-theme.css untuk "color" sangat spesifik, jadi warna teks tooltip diatur lewat
+   -webkit-text-fill-color (properti lain yang juga dihormati Chrome, Edge, Safari, dan Firefox). */
+.bc-tooltip strong {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  font-size: 12px;
+}
+
+.bc-tooltip .bc-tip-value {
+  color: #93c5fd !important;
+  -webkit-text-fill-color: #93c5fd !important;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.bc-tooltip .bc-tip-muted,
+.bc-tooltip .bc-tip-line {
+  color: #cbd5e1 !important;
+  -webkit-text-fill-color: #cbd5e1 !important;
+  font-size: 11.5px;
+}
+
+.bc-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  border: 1px dashed #d5dde8;
+  border-radius: 10px;
+  background: #fafbfd;
+  color: #64748b;
+  font-size: 13px;
+  text-align: center;
+}
+
+.bc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  color: #475569;
+  font-size: 12px;
+}
+
+.bc-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bc-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.bc-swatch.is-met {
+  background: #16a34a;
+}
+
+.bc-swatch.is-below {
+  background: #1e3a5f;
+}
+
+.bc-swatch.is-neutral {
+  background: #1769aa;
+}
+
+.bc-swatch.is-target {
+  width: 16px;
+  height: 0;
+  border-top: 2px dashed #dc2626;
+  border-radius: 0;
+  background: none;
+}
+
+/* Panel tren produksi di Dashboard: kartu jadi kolom supaya grafik mengisi tinggi yang tersedia. */
+.dashboard .production-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- Panel KPI Forming (Reports) ---------- */
+
+.fk-heading {
+  align-items: flex-start;
+}
+
+.fk-badge {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border: 1px solid #fde68a;
+  border-radius: 999px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.fk-badge {
+  color: #92400e !important;
+  -webkit-text-fill-color: #92400e !important;
+}
+
+.fk-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px 4px;
+}
+
+.fk-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.fk-seg {
+  display: inline-flex;
+  gap: 2px;
+  max-width: 100%;
+  padding: 3px;
+  border-radius: 10px;
+  background: #eef2f6;
+  overflow-x: auto;
+}
+
+.fk-seg button.fk-seg-btn,
+.app-shell .page-content .fk-seg button.fk-seg-btn {
+  flex: 0 0 auto;
+  width: auto !important;
+  padding: 7px 13px !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #475569 !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.fk-seg button.fk-seg-btn:hover,
+.app-shell .page-content .fk-seg button.fk-seg-btn:hover {
+  background: rgba(255, 255, 255, 0.7) !important;
+  color: #0f2c59 !important;
+}
+
+.fk-seg button.fk-seg-btn.is-active,
+.app-shell .page-content .fk-seg button.fk-seg-btn.is-active {
+  background: #ffffff !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.05) !important;
+  color: #0f2c59 !important;
+  font-weight: 700 !important;
+}
+
+.fk-seg button.fk-seg-btn:focus-visible {
+  outline: 2px solid #1769aa;
+  outline-offset: 1px;
+}
+
+.fk-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.fk-target input,
+.app-shell .page-content .fk-target input {
+  width: 64px !important;
+  padding: 6px 8px !important;
+  border-radius: 8px !important;
+  color: #0f2c59 !important;
+  font-weight: 700 !important;
+  text-align: center;
+}
+
+.fk-select,
+.app-shell .page-content select.fk-select {
+  width: auto !important;
+  min-width: 120px;
+  padding: 7px 10px !important;
+  border-radius: 8px !important;
+  color: #0f2c59 !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+}
+
+.fk-chart-block {
+  padding: 12px 20px 20px;
+}
+
+.fk-chart-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 14px;
+}
+
+.fk-chart-title {
+  margin: 0;
+  color: #123b63;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.fk-chart-sub {
+  margin: 3px 0 0;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.fk-note {
+  margin: 14px 0 0;
+  color: #64748b;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+@media (max-width: 640px) {
+  .fk-controls {
+    padding: 14px 14px 2px;
+  }
+
+  .fk-chart-block {
+    padding: 10px 14px 16px;
+  }
+
+  .fk-badge {
+    white-space: normal;
+  }
+}

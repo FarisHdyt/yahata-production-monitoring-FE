@@ -17,8 +17,9 @@ const PRODUCTION_STORAGE_KEY = "yahataProductionRecords";
 const MASTER_STORAGE_KEY = "yahataMasterProduction";
 const SHIFT_PIC_STORAGE_KEY = "yahataShiftPicRecords";
 
-// Shift mengikuti SHIFTS di config.js (Shift 1 06:00-15:00, Shift 2 15:00-23:00),
-// sama dengan aturan backend (berdasarkan jam mulai downtime).
+// Shift mengikuti SHIFTS di config.js (Shift 1 06:00-15:00, Shift 2 14:00-23:00),
+// sama dengan aturan backend (berdasarkan jam mulai downtime). Jam tumpang tindih 14:00-15:00
+// (serah terima) MILIK SHIFT 1 (lihat shiftKeyOfMinute di kpi.js).
 function getShift(dateString) {
   const key = shiftKeyByTime(dateString);
   const found = SHIFTS.find((shift) => shift.key === key);
@@ -846,7 +847,8 @@ export default function Reports() {
 
           <div className="rp-info-note">
             Downtime lintas shift dihitung seluruhnya pada shift ketika
-            kejadian dimulai (mulai sebelum 15:00 = Shift 1, mulai 15:00 ke atas = Shift 2).
+            kejadian dimulai (mulai sebelum 15:00 = Shift 1, termasuk serah terima 14:00-15:00;
+            mulai 15:00 ke atas = Shift 2).
           </div>
         </div>
       </section>

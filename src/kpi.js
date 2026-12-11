@@ -17,12 +17,76 @@ export const normalizeShiftKey = (value) => {
     return null;
 };
 
+const formatMinute = (minute) =>
+    `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+
 // Shift dari menit-dalam-hari, memakai SHIFTS di config.js (start <= menit < end).
+//
+// ATURAN JAM TUMPANG TINDIH: bila satu jam masuk ke lebih dari satu shift (14:00-14:59, saat
+// Shift 1 masih berjalan dan Shift 2 sudah mulai/serah terima), jam itu MILIK SHIFT 1. Itu terjadi
+// karena find() mengembalikan shift pertama (urutan SHIFTS) yang cocok. Aturan yang sama dipakai
+// backend (Shift::forDateTime). Jangan mengubah urutan SHIFTS tanpa mengubah backend juga.
 export const shiftKeyOfMinute = (minute) => {
     const found = SHIFTS.find(
         (s) => minute >= toMinutes(s.start) && minute < toMinutes(s.end)
     );
     return found ? found.key : null;
+};
+
+// Jendela jam tumpang tindih antar shift (14:00-15:00), atau null bila tidak ada.
+// Return: { from, to (menit), start, end ("HH:MM"), ownerKey (pemilik jam), nextKey }
+export const handoverWindow = () => {
+    for (let i = 1; i < SHIFTS.length; i += 1) {
+        for (let j = 0; j < i; j += 1) {
+            const from = Math.max(toMinutes(SHIFTS[i].start), toMinutes(SHIFTS[j].start));
+            const to = Math.min(toMinutes(SHIFTS[i].end), toMinutes(SHIFTS[j].end));
+            if (to > from) {
+                return {
+                    from,
+                    to,
+                    start: formatMinute(from),
+                    end: formatMinute(to),
+                    ownerKey: SHIFTS[j].key,
+                    nextKey: SHIFTS[i].key,
+                };
+            }
+        }
+    }
+    return null;
+};
+
+export const isHandoverMinute = (minute) => {
+    const handover = handoverWindow();
+    return !!handover && minute >= handover.from && minute < handover.to;
+};
+
+// Rentang jam yang boleh dipakai CATATAN PRODUKSI satu shift (menerima "Shift 1", "shift1", 1, dst).
+// Awalnya sama dengan jadwal shift, tetapi dipangkas oleh shift yang lebih dulu bila jamnya
+// tumpang tindih: Shift 2 (14:00-23:00) hanya boleh mencatat produksi 15:00-23:00 karena
+// 14:00-15:00 milik Shift 1. Sama dengan backend (Shift::productionWindow).
+// Return: { key, from, to (menit), start, end ("HH:MM"), ownedStart (awal jadwal shift) } atau null.
+export const productionWindow = (shiftValue) => {
+    const key = normalizeShiftKey(shiftValue);
+    const index = SHIFTS.findIndex((s) => s.key === key);
+    if (index < 0) return null;
+
+    const end = toMinutes(SHIFTS[index].end);
+    let start = toMinutes(SHIFTS[index].start);
+
+    for (let j = 0; j < index; j += 1) {
+        const otherStart = toMinutes(SHIFTS[j].start);
+        const otherEnd = toMinutes(SHIFTS[j].end);
+        if (otherEnd > start && otherStart < end) start = Math.max(start, otherEnd);
+    }
+
+    return {
+        key,
+        from: start,
+        to: end,
+        start: formatMinute(start),
+        end: SHIFTS[index].end,
+        ownedStart: SHIFTS[index].start,
+    };
 };
 
 // Shift dari tanggal/waktu (string ISO atau Date, waktu lokal browser).

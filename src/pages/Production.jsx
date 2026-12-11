@@ -9,6 +9,7 @@ import {
   fetchProductionRecords,
   fetchShiftAssignments,
 } from "../services/dataService";
+import { productionWindow } from "../kpi.js";
 
 const DEFAULT_SHIFT1_PIC = {
   "NF-19B": "Iis Iskandar",
@@ -243,13 +244,18 @@ export default function Production({ isAdmin = false }) {
       return;
     }
 
-    if (shift === "Shift 1" && (startMin < 360 || endMin > 900)) {
-      showNotification("Untuk Shift 1, rentang waktu harus berada di antara 06:00 hingga 15:00.", "error");
-      return;
-    }
-
-    if (shift === "Shift 2" && (startMin < 900 || endMin > 1380)) {
-      showNotification("Untuk Shift 2, rentang waktu harus berada di antara 15:00 hingga 23:00.", "error");
+    // Jendela jam dibaca dari config.js. Jam serah terima 14:00-15:00 milik Shift 1,
+    // jadi catatan produksi Shift 2 baru boleh mulai 15:00 (sama dengan backend).
+    const prodWindow = productionWindow(shift);
+    if (prodWindow && (startMin < prodWindow.from || endMin > prodWindow.to)) {
+      const handoverNote =
+        prodWindow.start !== prodWindow.ownedStart
+          ? ` Jam ${prodWindow.ownedStart} hingga ${prodWindow.start} adalah serah terima dan dicatat sebagai shift sebelumnya.`
+          : "";
+      showNotification(
+        `Untuk ${shift}, rentang waktu harus berada di antara ${prodWindow.start} hingga ${prodWindow.end}.${handoverNote}`,
+        "error"
+      );
       return;
     }
 
@@ -391,9 +397,15 @@ export default function Production({ isAdmin = false }) {
           <label>
             Shift
             <select value={shift} onChange={(e) => setShift(e.target.value)}>
-              {SHIFTS.map((s) => (
-                <option key={s.id} value={s.name}>{s.name} ({s.start}–{s.end})</option>
-              ))}
+              {SHIFTS.map((s) => {
+                // Tampilkan jam yang boleh dicatat (Shift 2: 15:00–23:00), bukan jadwal kerja 14:00.
+                const prodWindow = productionWindow(s.key);
+                return (
+                  <option key={s.id} value={s.name}>
+                    {s.name} ({prodWindow?.start ?? s.start}–{prodWindow?.end ?? s.end})
+                  </option>
+                );
+              })}
             </select>
           </label>
 

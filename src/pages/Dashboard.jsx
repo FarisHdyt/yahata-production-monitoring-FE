@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { MACHINES, SHIFTS, DOWNTIME_CATEGORIES } from "../config.js";
 import Skeleton from "../components/Skeleton.jsx";
+import BarChart, { formatCompact } from "../components/BarChart.jsx";
 import useDelayedLoading from "../hooks/useDelayedLoading.js";
 import {
     fetchDowntimeEvents,
@@ -11,7 +12,9 @@ import {
 import {
     aggregateMachineKpis,
     downtimeShiftKey,
+    handoverWindow,
     hourInShift,
+    isHandoverMinute,
     isWithinShiftSchedule,
     distributeOutputByHour,
     machineKpi,
@@ -416,11 +419,6 @@ export default function Dashboard() {
         return base.filter((item) => item.count > 0).sort((a, b) => b.minutes - a.minutes);
     }, [filteredDowntime]);
 
-    const maxTrendValue = Math.max(
-        ...trendHours.map((item) => (item.output !== null ? item.output : 0)),
-        1
-    );
-
     const selectedMachineData = machines.find((m) => m.name === activeMachine) || null;
     const selectedHourData = trendHours.find((item) => item.hour === activeHour) || null;
 
@@ -570,6 +568,35 @@ export default function Dashboard() {
                 </div>
             )}
 
+            {(() => {
+                // Pada jam serah terima (14:00-15:00, hari ini) Shift 1 masih tercatat aktif.
+                const handover = handoverWindow();
+                const nowDate = new Date();
+                const inHandover =
+                    !!handover &&
+                    selectedDate === getTodayKey() &&
+                    isHandoverMinute(nowDate.getHours() * 60 + nowDate.getMinutes());
+                if (!inHandover) return null;
+                return (
+                    <div
+                        className="dashboard-status-note"
+                        role="status"
+                        style={{
+                            margin: "0 0 12px",
+                            padding: "10px 14px",
+                            borderRadius: "10px",
+                            border: "1px solid #bfdbfe",
+                            background: "#eff6ff",
+                            color: "#1e3a8a",
+                            fontSize: "12px",
+                        }}
+                    >
+                        Serah terima shift {handover.start}–{handover.end}: jam ini masih dicatat
+                        sebagai Shift 1. Produksi Shift 2 dicatat mulai {handover.end}.
+                    </div>
+                );
+            })()}
+
             <section className="kpi-container">
                 {showSkeleton ? (
                     <Skeleton variant="cards" count={5} />
@@ -635,52 +662,36 @@ export default function Dashboard() {
                         <span className="panel-unit">PCS / HOUR</span>
                     </div>
 
-                    <div className="trend-chart">
-                        {trendHours.map((item) => {
-                            const heightPercent =
-                                item.hasData && item.output !== null
-                                    ? (item.output / maxTrendValue) * 100
-                                    : 0;
-
-                            const hoverDetail = item.hasData
-                                ? `${item.hour} · Total: ${formatNumber(item.output)} pcs (${item.breakdown
-                                      .map((b) => `${b.machine}: ${formatNumber(b.output)}`)
-                                      .join(", ")})`
-                                : `${item.hour} · Belum ada data`;
-
-                            return (
-                                <div
-                                    className={`trend-column ${activeHour === item.hour ? "selected" : ""}`}
-                                    key={item.hour}
-                                    title={hoverDetail}
-                                    onClick={() =>
-                                        setActiveHour(activeHour === item.hour ? null : item.hour)
-                                    }
-                                    role="button"
-                                    tabIndex={0}
-                                    onKeyDown={(e) => {
-                                        if (e.key === "Enter" || e.key === " ") {
-                                            setActiveHour(activeHour === item.hour ? null : item.hour);
-                                        }
-                                    }}
-                                >
-                                    <span className="trend-value">
-                                        {item.hasData ? formatNumber(item.output) : "-"}
-                                    </span>
-                                    <div className="trend-bar-area">
-                                        <div
-                                            className="trend-bar"
-                                            style={{
-                                                height: `${heightPercent}%`,
-                                                minHeight: item.hasData && item.output > 0 ? "4px" : "0"
-                                            }}
-                                        />
-                                    </div>
-                                    <span className="trend-hour">{item.hour}</span>
-                                </div>
-                            );
-                        })}
-                    </div>
+                    <BarChart
+                        height="fill"
+                        allowSkipLabels
+                        unit="pcs"
+                        valueFormatter={formatNumber}
+                        labelFormatter={formatCompact}
+                        ariaLabel="Tren produksi per jam"
+                        emptyMessage="Belum ada data produksi pada tanggal dan filter ini."
+                        selectedKey={activeHour}
+                        onSelect={(hour) => setActiveHour(activeHour === hour ? null : hour)}
+                        data={trendHours.map((item) => ({
+                            key: item.hour,
+                            label: item.hour,
+                            value: item.hasData ? item.output : null,
+                            tone: "neutral",
+                            tooltip: item.hasData
+                                ? [
+                                      `${item.recordCount} input produksi`,
+                                      ...item.breakdown
+                                          .slice()
+                                          .sort((a, b) => b.output - a.output)
+                                          .slice(0, 6)
+                                          .map((b) => `${b.machine}: ${formatNumber(b.output)} pcs`),
+                                      ...(item.breakdown.length > 6
+                                          ? [`+${item.breakdown.length - 6} mesin lainnya`]
+                                          : []),
+                                  ]
+                                : [],
+                        }))}
+                    />
 
                     {selectedHourData && (
                         <div className="helper-text">
@@ -703,7 +714,7 @@ export default function Dashboard() {
                     <div className="panel-header">
                         <div>
                             <h2>Downtime Overview</h2>
-                            <p>Kategori 2–13 (dihitung pada shift saat kejadian dimulai)</p>
+                            <p>Kategori 2–13 (dihitung pada shift saat kejadian dimulai; jam serah terima = Shift 1)</p>
                         </div>
                     </div>
 

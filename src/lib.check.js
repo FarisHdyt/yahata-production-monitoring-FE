@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
     calculateShiftMetrics, calculateReportData, getDowntimeShiftKey, formatDuration, normalizeShiftRecords
 } from "./lib.js";
-import { aggregateMachineKpis, machineKpi } from "./kpi.js";
+import { aggregateMachineKpis, machineKpi, productionWindow, shiftKeyOfMinute, handoverWindow } from "./kpi.js";
+import { getCurrentShiftInfo } from "./lib.js";
 
 const db = {
     records: [{ id: 1, date: "2026-01-05", shift: "shift1", picName: "Budi", actual: 9000, notes: "" }],
@@ -16,6 +17,42 @@ const db = {
 assert.equal(getDowntimeShiftKey(db.events[0]), "shift1");
 assert.equal(formatDuration(48), "48 menit");
 assert.equal(formatDuration(125), "2 jam 5 menit");
+
+// Aturan jam tumpang tindih: Shift 2 mulai 14:00, tetapi 14:00-14:59 MILIK SHIFT 1.
+const minuteOf = (text) => { const [h, m] = text.split(":").map(Number); return h * 60 + m; };
+assert.equal(shiftKeyOfMinute(minuteOf("05:59")), null);
+assert.equal(shiftKeyOfMinute(minuteOf("06:00")), "shift1");
+assert.equal(shiftKeyOfMinute(minuteOf("13:59")), "shift1");
+assert.equal(shiftKeyOfMinute(minuteOf("14:00")), "shift1");
+assert.equal(shiftKeyOfMinute(minuteOf("14:59")), "shift1");
+assert.equal(shiftKeyOfMinute(minuteOf("15:00")), "shift2");
+assert.equal(shiftKeyOfMinute(minuteOf("22:59")), "shift2");
+assert.equal(shiftKeyOfMinute(minuteOf("23:00")), null);
+
+// Downtime yang mulai di jam serah terima dihitung Shift 1 (lib.js ikut config.js).
+assert.equal(getDowntimeShiftKey({ start: "2026-01-05T14:00" }), "shift1");
+assert.equal(getDowntimeShiftKey({ start: "2026-01-05T14:59" }), "shift1");
+assert.equal(getDowntimeShiftKey({ start: "2026-01-05T15:00" }), "shift2");
+
+// Penanda serah terima.
+const at = (text) => new Date(`2026-01-05T${text}:00`);
+assert.equal(getCurrentShiftInfo(at("13:59")).isHandover, false);
+assert.equal(getCurrentShiftInfo(at("14:00")).isHandover, true);
+assert.equal(getCurrentShiftInfo(at("14:00")).label, "Shift 1");
+assert.equal(getCurrentShiftInfo(at("14:59")).isHandover, true);
+assert.equal(getCurrentShiftInfo(at("15:00")).label, "Shift 2");
+assert.equal(getCurrentShiftInfo(at("15:00")).isHandover, false);
+assert.equal(getCurrentShiftInfo(at("23:00")), null);
+assert.equal(handoverWindow().start, "14:00");
+assert.equal(handoverWindow().end, "15:00");
+
+// Jendela jam catatan produksi: Shift 2 baru boleh mulai 15:00.
+assert.equal(productionWindow("Shift 1").start, "06:00");
+assert.equal(productionWindow("Shift 1").end, "15:00");
+assert.equal(productionWindow("Shift 2").start, "15:00");
+assert.equal(productionWindow("Shift 2").end, "23:00");
+assert.equal(productionWindow(2).ownedStart, "14:00");
+assert.equal(productionWindow("shift3"), null);
 
 const s1 = calculateShiftMetrics(db, "2026-01-05", "shift1");
 assert.equal(s1.productivity, null);        // target KPI is calculated by kpi.js

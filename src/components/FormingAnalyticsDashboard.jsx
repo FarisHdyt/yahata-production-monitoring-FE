@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import BarChart from "./BarChart.jsx";
 
 // Data acuan bulanan (Jul, Aug, Sep 2026) & breakdown dari file Excel Daily Production Report Forming
 const DEFAULT_MONTHLY_METRICS = [
@@ -157,18 +158,26 @@ function getDtMinutes(item) {
   return Math.max(0, Math.floor((end - start) / 60000));
 }
 
-function pillButtonStyle(active) {
-  return {
-    padding: "7px 14px",
-    borderRadius: "8px",
-    fontSize: "12.5px",
-    fontWeight: active ? 700 : 500,
-    cursor: "pointer",
-    border: active ? "1px solid #0f2c59" : "1px solid #cbd5e1",
-    background: active ? "#0f2c59" : "#ffffff",
-    color: active ? "#ffffff" : "#334155",
-    transition: "all 0.15s ease",
-  };
+const METRICS = [
+  { key: "occupancy", label: "Occupancy (Running %)", title: "Occupancy Rate (Running %)" },
+  { key: "productivity", label: "Productivity (%)", title: "Productivity (%)" },
+  { key: "oa", label: "Operating Availability (OA %)", title: "Operating Availability (OA %)" },
+];
+
+const SUB_TABS = [
+  { key: "chart", label: "Grafik" },
+  { key: "summary", label: "OA & Productivity" },
+  { key: "breakdown", label: "Breakdown (%)" },
+];
+
+const DEFAULT_TARGET = 80;
+
+const formatPct = (value) => `${Number(value || 0).toFixed(1)}%`;
+
+function gapText(value, target) {
+  const diff = Number(value || 0) - target;
+  const sign = diff >= 0 ? "+" : "−";
+  return `${sign}${Math.abs(diff).toFixed(1)} poin dari target`;
 }
 
 export default function FormingAnalyticsDashboard({
@@ -177,11 +186,18 @@ export default function FormingAnalyticsDashboard({
   downtimeRecords = [],
   masters = [],
 }) {
-  const [targetPct, setTargetPct] = useState(80);
+  // Teks mentah supaya kolom bisa dikosongkan saat mengetik; nilai yang dipakai selalu valid (1-100).
+  const [targetText, setTargetText] = useState(String(DEFAULT_TARGET));
   const [metricView, setMetricView] = useState("oa"); // "occupancy" | "productivity" | "oa"
   const [chartMode, setChartMode] = useState("per_machine"); // "per_machine" | "monthly_trend"
   const [selectedMachineForTrend, setSelectedMachineForTrend] = useState("NF-19B");
   const [subTab, setSubTab] = useState("chart"); // "chart" | "summary" | "breakdown"
+
+  const parsedTarget = Number(targetText);
+  const targetPct =
+    targetText.trim() !== "" && Number.isFinite(parsedTarget) && parsedTarget >= 1 && parsedTarget <= 100
+      ? parsedTarget
+      : DEFAULT_TARGET;
 
   // Panel ini murni baseline Excel PIC (Jul-Sep 2026). Data live dari filter tanggal
   // TIDAK digabung ke sini, supaya angka September tidak tercampur periode lain.
@@ -207,165 +223,134 @@ export default function FormingAnalyticsDashboard({
     return rows.find((r) => r.machine === targetName) || rows[0] || DEFAULT_MONTHLY_METRICS[0];
   }, [rows, machineFilter, selectedMachineForTrend]);
 
-  const barsToRender = useMemo(() => {
-    if (chartMode === "monthly_trend") {
-      return (activeTrendMachine?.monthlyTrend || []).map((pt, i) => ({
-        key: `${activeTrendMachine.machine}-${pt.month}-${i}`,
-        label: pt.month,
-        value: Number(pt[metricView] || 0),
-      }));
-    }
-    return rows.map((row) => ({
-      key: row.id,
-      label: row.shortName,
-      value: Number(row[metricView] || 0),
-    }));
-  }, [chartMode, activeTrendMachine, rows, metricView]);
-
-  const topPad = 24;
-  const chartHeight = 220;
   const isTrend = chartMode === "monthly_trend";
-  const barWidth = isTrend ? 72 : 38;
-  const gap = isTrend ? 36 : 16;
-  const leftPad = 44;
-  const svgWidth = Math.max(540, leftPad + barsToRender.length * (barWidth + gap) + 28);
-  const clampedTarget = Math.min(100, Math.max(0, targetPct));
-  const targetY = topPad + chartHeight - (clampedTarget / 100) * chartHeight;
+  const metric = METRICS.find((m) => m.key === metricView) || METRICS[2];
+
+  const chartData = useMemo(() => {
+    const toLines = (source) => [
+      `Occupancy: ${formatPct(source.occupancy)}`,
+      `Productivity: ${formatPct(source.productivity)}`,
+      `OA: ${formatPct(source.oa)}`,
+    ];
+
+    const source = isTrend
+      ? (activeTrendMachine?.monthlyTrend || []).map((pt, i) => ({
+          key: `${activeTrendMachine.machine}-${pt.month}-${i}`,
+          label: pt.month,
+          item: pt,
+        }))
+      : rows.map((row) => ({ key: row.id, label: row.shortName, item: row }));
+
+    return source.map(({ key, label, item }) => {
+      const value = Number(item[metricView] || 0);
+      return {
+        key,
+        label,
+        value,
+        tone: value >= targetPct ? "met" : "below",
+        tooltip: [gapText(value, targetPct), ...toLines(item)],
+      };
+    });
+  }, [isTrend, activeTrendMachine, rows, metricView, targetPct]);
+
+  const metCount = chartData.filter((d) => d.value >= targetPct).length;
+  const unitWord = isTrend ? "bulan" : "mesin";
 
   return (
     <section className="rp-panel" style={{ marginBottom: "20px" }}>
-      <div className="rp-panel-heading">
+      <div className="rp-panel-heading fk-heading">
         <div>
           <h2>Forming Monthly KPI, OA & Occupancy Rate</h2>
           <p>
-            Operating Availability (OA), Productivity per bulan, Breakdown Occupancy (%), dan grafik target {targetPct}% per mesin.
-            {" "}Sumber: baseline laporan Excel PIC (Jul–Sep 2026), tidak terpengaruh filter tanggal.
+            Operating Availability (OA), Productivity, dan Breakdown Occupancy per mesin terhadap
+            target {targetPct}%.
           </p>
         </div>
-
-        <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
-          <label
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "6px",
-              fontSize: "12.5px",
-              fontWeight: 600,
-              color: "#334155",
-              background: "#f8fafc",
-              padding: "5px 10px",
-              borderRadius: "8px",
-              border: "1px solid #cbd5e1",
-            }}
-          >
-            Target Forming (%):
-            <input
-              type="number"
-              min="1"
-              max="100"
-              value={targetPct}
-              onChange={(e) => setTargetPct(Number(e.target.value) || 80)}
-              style={{
-                width: "56px",
-                padding: "3px 6px",
-                borderRadius: "6px",
-                border: "1px solid #cbd5e1",
-                fontWeight: 700,
-                color: "#0f2c59",
-                background: "#ffffff",
-              }}
-            />
-          </label>
-
-          <button
-            type="button"
-            onClick={() => setSubTab("chart")}
-            style={pillButtonStyle(subTab === "chart")}
-          >
-            Grafik Target {targetPct}%
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab("summary")}
-            style={pillButtonStyle(subTab === "summary")}
-          >
-            OA & Productivity
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab("breakdown")}
-            style={pillButtonStyle(subTab === "breakdown")}
-          >
-            Breakdown (%)
-          </button>
-        </div>
+        <span
+          className="fk-badge"
+          title="Angka berasal dari laporan Excel PIC dan tidak terpengaruh filter tanggal di atas."
+        >
+          Data acuan Excel PIC · Jul–Sep 2026
+        </span>
       </div>
 
-      {subTab === "chart" && (
-        <div>
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              gap: "12px",
-              marginBottom: "14px",
-              flexWrap: "wrap",
-              alignItems: "center",
-            }}
-          >
-            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+      <div className="fk-controls">
+        <div className="fk-row">
+          <div className="fk-seg" role="tablist" aria-label="Tampilan panel KPI">
+            {SUB_TABS.map((tab) => (
               <button
+                key={tab.key}
                 type="button"
-                onClick={() => setMetricView("occupancy")}
-                style={pillButtonStyle(metricView === "occupancy")}
+                role="tab"
+                aria-selected={subTab === tab.key}
+                className={`fk-seg-btn${subTab === tab.key ? " is-active" : ""}`}
+                onClick={() => setSubTab(tab.key)}
               >
-                Occupancy Rate (Running %)
+                {tab.label}
               </button>
-              <button
-                type="button"
-                onClick={() => setMetricView("productivity")}
-                style={pillButtonStyle(metricView === "productivity")}
-              >
-                Productivity (%)
-              </button>
-              <button
-                type="button"
-                onClick={() => setMetricView("oa")}
-                style={pillButtonStyle(metricView === "oa")}
-              >
-                Operating Availability (OA %)
-              </button>
+            ))}
+          </div>
+
+          <label className="fk-target">
+            Target (%)
+            <input
+              type="number"
+              inputMode="numeric"
+              min="1"
+              max="100"
+              value={targetText}
+              onChange={(e) => setTargetText(e.target.value)}
+              onBlur={() => setTargetText(String(targetPct))}
+              aria-label="Target Forming dalam persen"
+            />
+          </label>
+        </div>
+
+        {subTab === "chart" && (
+          <div className="fk-row">
+            <div className="fk-seg" role="tablist" aria-label="Metrik grafik">
+              {METRICS.map((m) => (
+                <button
+                  key={m.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={metricView === m.key}
+                  className={`fk-seg-btn${metricView === m.key ? " is-active" : ""}`}
+                  onClick={() => setMetricView(m.key)}
+                >
+                  {m.label}
+                </button>
+              ))}
             </div>
 
             <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-              <button
-                type="button"
-                onClick={() => setChartMode("per_machine")}
-                style={pillButtonStyle(chartMode === "per_machine")}
-              >
-                Semua Mesin
-              </button>
-              <button
-                type="button"
-                onClick={() => setChartMode("monthly_trend")}
-                style={pillButtonStyle(chartMode === "monthly_trend")}
-              >
-                Tren Bulanan per Mesin
-              </button>
+              <div className="fk-seg" role="tablist" aria-label="Mode grafik">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={!isTrend}
+                  className={`fk-seg-btn${!isTrend ? " is-active" : ""}`}
+                  onClick={() => setChartMode("per_machine")}
+                >
+                  Semua Mesin
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={isTrend}
+                  className={`fk-seg-btn${isTrend ? " is-active" : ""}`}
+                  onClick={() => setChartMode("monthly_trend")}
+                >
+                  Tren Bulanan
+                </button>
+              </div>
 
-              {chartMode === "monthly_trend" && machineFilter === "all" && (
+              {isTrend && machineFilter === "all" && (
                 <select
+                  className="fk-select"
                   value={selectedMachineForTrend}
                   onChange={(e) => setSelectedMachineForTrend(e.target.value)}
-                  style={{
-                    padding: "7px 10px",
-                    borderRadius: "8px",
-                    border: "1px solid #cbd5e1",
-                    fontSize: "12.5px",
-                    fontWeight: 600,
-                    color: "#0f2c59",
-                    background: "#ffffff",
-                  }}
+                  aria-label="Pilih mesin untuk tren bulanan"
                 >
                   {DEFAULT_MONTHLY_METRICS.map((m) => (
                     <option key={m.id} value={m.machine}>
@@ -376,109 +361,45 @@ export default function FormingAnalyticsDashboard({
               )}
             </div>
           </div>
+        )}
+      </div>
 
-          {chartMode === "monthly_trend" && (
-            <div style={{ marginBottom: "8px", fontSize: "12.5px", color: "#475569", fontWeight: 600 }}>
-              Tren Bulanan Mesin: <span style={{ color: "#0f2c59" }}>{activeTrendMachine?.machine}</span> (Target {targetPct}%)
+      {subTab === "chart" && (
+        <div className="fk-chart-block">
+          <div className="fk-chart-meta">
+            <div>
+              <h3 className="fk-chart-title">
+                {metric.title}
+                {isTrend ? ` · ${activeTrendMachine?.machine}` : " · per mesin"}
+              </h3>
+              <p className="fk-chart-sub">
+                {metCount} dari {chartData.length} {unitWord} mencapai target {targetPct}%.
+              </p>
             </div>
-          )}
-
-          <div style={{ overflowX: "auto" }}>
-            <svg
-              width={svgWidth}
-              height={topPad + chartHeight + 38}
-              role="img"
-              aria-label="Grafik performa mesin terhadap target"
-            >
-              {[0, 20, 40, 60, 80, 100].map((tick) => {
-                const y = topPad + chartHeight - (tick / 100) * chartHeight;
-                return (
-                  <g key={tick}>
-                    <line
-                      x1={leftPad}
-                      y1={y}
-                      x2={svgWidth - 12}
-                      y2={y}
-                      stroke="#e2e8f0"
-                      strokeWidth="1"
-                    />
-                    <text
-                      x={leftPad - 8}
-                      y={y + 4}
-                      textAnchor="end"
-                      fontSize="11"
-                      fontWeight="500"
-                      fill="#64748b"
-                    >
-                      {tick}%
-                    </text>
-                  </g>
-                );
-              })}
-
-              {barsToRender.map((bar, index) => {
-                const value = Number(bar.value || 0);
-                const clamped = Math.min(100, Math.max(0, value));
-                const barH = (clamped / 100) * chartHeight;
-                const x = leftPad + 14 + index * (barWidth + gap);
-                const y = topPad + chartHeight - barH;
-                const isMet = value >= targetPct;
-
-                return (
-                  <g key={bar.key}>
-                    <rect
-                      x={x}
-                      y={y}
-                      width={barWidth}
-                      height={barH}
-                      rx="4"
-                      fill={isMet ? "#16a34a" : "#0f2c59"}
-                    />
-                    <text
-                      x={x + barWidth / 2}
-                      y={Math.max(12, y - 5)}
-                      textAnchor="middle"
-                      fontSize="10.5"
-                      fontWeight="600"
-                      fill="#1e293b"
-                    >
-                      {value.toFixed(1)}%
-                    </text>
-                    <text
-                      x={x + barWidth / 2}
-                      y={topPad + chartHeight + 18}
-                      textAnchor="middle"
-                      fontSize="10.5"
-                      fontWeight="500"
-                      fill="#334155"
-                    >
-                      {bar.label}
-                    </text>
-                  </g>
-                );
-              })}
-
-              <line
-                x1={leftPad}
-                y1={targetY}
-                x2={svgWidth - 12}
-                y2={targetY}
-                stroke="#dc2626"
-                strokeWidth="2"
-                strokeDasharray="5 4"
-              />
-              <text
-                x={svgWidth - 16}
-                y={Math.max(12, targetY - 6)}
-                textAnchor="end"
-                fontSize="11.5"
-                fontWeight="700"
-                fill="#dc2626"
-              >
-                Target {targetPct}%
-              </text>
-            </svg>
+            <div className="bc-legend" aria-hidden="true">
+              <span><i className="bc-swatch is-met" /> Mencapai target</span>
+              <span><i className="bc-swatch is-below" /> Di bawah target</span>
+              <span><i className="bc-swatch is-target" /> Target {targetPct}%</span>
+            </div>
           </div>
+
+          <BarChart
+            data={chartData}
+            height={300}
+            fixedMax={100}
+            tickStep={20}
+            target={targetPct}
+            targetLabel={`Target ${targetPct}%`}
+            valueFormatter={formatPct}
+            axisFormatter={(tick) => `${tick}%`}
+            ariaLabel={`${metric.title} ${isTrend ? "tren bulanan" : "per mesin"} terhadap target ${targetPct}%`}
+            emptyMessage="Belum ada data acuan untuk filter mesin ini."
+          />
+
+          <p className="fk-note">
+            Arahkan kursor (atau fokus dengan keyboard) ke batang untuk melihat Occupancy, Productivity, dan OA
+            mesin tersebut. Warna hijau berarti nilai mencapai target.
+          </p>
         </div>
       )}
 
