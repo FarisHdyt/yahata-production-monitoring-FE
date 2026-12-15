@@ -10,6 +10,24 @@ import { isHandoverMinute, shiftKeyOfMinute } from "./kpi.js";
 
 const pad = n => String(n).padStart(2, "0");
 
+export function generateAccountPassword(length = 16) {
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+    const bytes = new Uint32Array(length);
+
+    if (globalThis.crypto?.getRandomValues) {
+        globalThis.crypto.getRandomValues(bytes);
+    } else {
+        for (let i = 0; i < bytes.length; i += 1) {
+            bytes[i] = Math.floor(Math.random() * 0xffffffff);
+        }
+    }
+
+    const value = Array.from(bytes, (n) => alphabet[n % alphabet.length]).join("");
+    return /[A-Za-z]/.test(value) && /[0-9]/.test(value)
+        ? value
+        : `A${value.slice(1)}1`;
+}
+
 export const formatNumber = number =>
     Number(number || 0).toLocaleString("id-ID");
 

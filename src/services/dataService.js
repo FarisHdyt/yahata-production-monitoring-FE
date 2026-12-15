@@ -209,3 +209,64 @@ export async function resetOperationalData(resetMasters = true) {
     body: JSON.stringify({ resetMasters }),
   });
 }
+
+export function normalizeAccount(item) {
+  if (!item) return item;
+  return {
+    id: item.id,
+    nik: item.nik || "",
+    name: item.name || "",
+    username: item.username || "",
+    email: item.email || "",
+    role: item.role || "operator",
+    isActive: item.isActive === true,
+    lastLoginAt: item.lastLoginAt || null,
+    createdAt: item.createdAt || null,
+    permissions: item.permissions || {},
+  };
+}
+
+export async function fetchAccounts(params = {}) {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== "" && value !== "all") {
+      qs.set(key, value);
+    }
+  });
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  const payload = await apiRequest(`/users${suffix}`);
+  return unwrapCollection(payload).map(normalizeAccount);
+}
+
+export async function fetchAccount(id) {
+  const payload = await apiRequest(`/users/${id}`);
+  return normalizeAccount(unwrapData(payload));
+}
+
+export async function createAccount(data) {
+  const payload = await apiRequest("/users", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+  return normalizeAccount(unwrapData(payload));
+}
+
+export async function updateAccount(id, data) {
+  const payload = await apiRequest(`/users/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(data),
+  });
+  return normalizeAccount(unwrapData(payload));
+}
+
+export async function resetAccountPassword(id, newPassword) {
+  const payload = await apiRequest(`/users/${id}/password`, {
+    method: "PUT",
+    body: JSON.stringify({ newPassword }),
+  });
+  return unwrapData(payload);
+}
+
+export async function deleteAccount(id) {
+  await apiRequest(`/users/${id}`, { method: "DELETE" });
+}

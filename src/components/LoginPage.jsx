@@ -103,6 +103,7 @@ export default function LoginPage({ onLogin, onLoginSuccess, yahataLogo, initial
       const role = apiUser.role || "operator";
 
       const sessionData = storeSession({
+        id: apiUser.id || null,
         user: apiUser.name || apiUser.username || username.trim(),
         username: apiUser.username || username.trim(),
         name: apiUser.name || apiUser.username || username.trim(),

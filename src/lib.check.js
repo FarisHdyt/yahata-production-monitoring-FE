@@ -5,6 +5,12 @@ import {
 } from "./lib.js";
 import { aggregateMachineKpis, machineKpi, productionWindow, shiftKeyOfMinute, handoverWindow } from "./kpi.js";
 import { getCurrentShiftInfo } from "./lib.js";
+import { generateAccountPassword } from "./lib.js";
+
+const generatedAccountPassword = generateAccountPassword();
+assert.equal(generatedAccountPassword.length, 16);
+assert.match(generatedAccountPassword, /[A-Za-z]/);
+assert.match(generatedAccountPassword, /[0-9]/);
 
 const db = {
     records: [{ id: 1, date: "2026-01-05", shift: "shift1", picName: "Budi", actual: 9000, notes: "" }],

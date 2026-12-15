@@ -6,6 +6,7 @@ const SESSION_KEY = "yahataAuthSession";
 function normalizeSession(raw) {
   if (!raw || !raw.token) return null;
   return {
+    id: raw.id || null,
     user: raw.user || raw.name || raw.username || "User",
     username: raw.username || "",
     name: raw.name || raw.user || "",
@@ -189,6 +190,7 @@ export async function loginSso(tiket) {
   const role = user.role || "operator";
 
   const session = storeSession({
+    id: user.id || null,
     user: user.name || user.username || "User",
     username: user.username || "",
     name: user.name || user.username || "",

@@ -8,6 +8,7 @@ import MasterProduction from "./pages/MasterProduction.jsx";
 import Downtime from "./pages/Downtime.jsx";
 import ShiftPic from "./pages/ShiftPic.jsx";
 import Reports from "./pages/Reports.jsx";
+import Accounts from "./pages/Accounts.jsx";
 import { apiRequest, clearStoredSession, getApiBaseUrl, getStoredSession, loginSso, storeSession } from "./api.js"; // <-- UBAH (tambah loginSso)
 
 import yahataLogo from "./assets/yahata-logo.png";
@@ -100,6 +101,13 @@ const MENU = [
         icon: "▥",
         Component: Reports,
     },
+    {
+        key: "akun",
+        label: "Akun",
+        icon: "♟",
+        Component: Accounts,
+        adminOnly: true,
+    },
 ];
 
 function getPageFromHash(role) {
@@ -175,6 +183,7 @@ export default function App() {
                         const user = payload?.data || payload || {};
                         const normalized = storeSession({
                             ...storedSession,
+                            id: user.id || storedSession.id,
                             user: user.name || user.username || storedSession.user,
                             username: user.username || storedSession.username,
                             name: user.name || storedSession.name,
