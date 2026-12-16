@@ -797,22 +797,27 @@ export default function Reports() {
               Belum ada data downtime pada periode ini.
             </div>
           ) : (
-            <div className="rp-category-list">
+            <div className="rpx-cat-list">
               {categorySummary.map((item) => {
                 const percentage = totalMinutes > 0
                   ? (item.minutes / totalMinutes) * 100
                   : 0;
 
                 return (
-                  <div className="rp-category-item" key={item.category}>
-                    <div className="rp-category-info">
-                      <strong>{item.category}</strong>
-                      <span>
-                        {formatDuration(item.minutes)} · {item.count} kejadian
+                  <div className="rpx-cat" key={item.category}>
+                    <div className="rpx-cat-head">
+                      <span className="rpx-cat-name">{item.category}</span>
+                      <span className="rpx-cat-value">
+                        <b>{formatDuration(item.minutes)}</b>
+                        <em>{item.count} kejadian · {Math.round(percentage)}%</em>
                       </span>
                     </div>
-                    <div className="rp-progress">
-                      <div style={{ width: `${percentage}%` }} />
+                    <div
+                      className="rpx-track"
+                      role="img"
+                      aria-label={`${item.category}: ${Math.round(percentage)}% dari total downtime`}
+                    >
+                      <div className="rpx-fill" style={{ width: `${Math.max(percentage, item.minutes > 0 ? 2 : 0)}%` }} />
                     </div>
                   </div>
                 );
@@ -829,20 +834,46 @@ export default function Reports() {
             </div>
           </div>
 
-          <div className="rp-shift-summary">
+          <div className="rpx-shift">
             {showSkeleton ? (
               <Skeleton variant="list" rows={2} />
-            ) : hasLoadedData ? shiftSummary.map((item) => (
-              <div className="rp-shift-item" key={item.shift}>
-                <div className="rp-shift-number">
-                  <span>{item.shift}</span>
-                  <strong>{item.count} kejadian</strong>
-                </div>
-                <strong className="rp-shift-duration">
-                  {formatDuration(item.minutes)}
-                </strong>
-              </div>
-            )) : null}
+            ) : hasLoadedData ? (() => {
+              const shiftTotal = shiftSummary.reduce((sum, item) => sum + item.minutes, 0);
+
+              return (
+                <>
+                  {shiftTotal > 0 ? (
+                    <div className="rpx-stack" role="img" aria-label="Perbandingan durasi downtime antarshift">
+                      {shiftSummary.map((item, index) =>
+                        item.minutes > 0 ? (
+                          <div
+                            key={item.shift}
+                            className={`rpx-stack-seg is-${index % 2 === 0 ? "a" : "b"}`}
+                            style={{ width: `${(item.minutes / shiftTotal) * 100}%` }}
+                          />
+                        ) : null
+                      )}
+                    </div>
+                  ) : (
+                    <div className="rp-empty">Belum ada downtime pada periode ini.</div>
+                  )}
+
+                  {shiftSummary.map((item, index) => (
+                    <div className="rpx-shift-row" key={item.shift}>
+                      <span className={`rpx-dot is-${index % 2 === 0 ? "a" : "b"}`} />
+                      <div className="rpx-shift-name">
+                        <span>{item.shift}</span>
+                        <em>
+                          {item.count} kejadian
+                          {shiftTotal > 0 ? ` · ${Math.round((item.minutes / shiftTotal) * 100)}%` : ""}
+                        </em>
+                      </div>
+                      <b className="rpx-shift-duration">{formatDuration(item.minutes)}</b>
+                    </div>
+                  ))}
+                </>
+              );
+            })() : null}
           </div>
 
           <div className="rp-info-note">

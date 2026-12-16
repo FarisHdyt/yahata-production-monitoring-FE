@@ -1,0 +1,71 @@
+/* Tombol hide/show sidebar (desktop). Dimuat setelah bw-theme.css; !important dipakai
+   karena bw-theme memaksa gaya semua <button> dan teks di .main-content. */
+
+.app-shell .topbar .topbar-heading {
+  display: flex !important;
+  align-items: center !important;
+  gap: 14px !important;
+  min-width: 0 !important;
+}
+
+.app-shell .topbar button.shell-menu-toggle {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 0 0 auto !important;
+  width: 38px !important;
+  height: 38px !important;
+  min-width: 38px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 1px solid #e5e7eb !important;
+  border-radius: 10px !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+  cursor: pointer !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease !important;
+}
+
+.app-shell .topbar button.shell-menu-toggle:hover {
+  background: #f3f4f6 !important;
+  border-color: #d1d5db !important;
+}
+
+.app-shell .topbar button.shell-menu-toggle:focus-visible {
+  outline: 2px solid #111827 !important;
+  outline-offset: 2px !important;
+}
+
+.app-shell .topbar button.shell-menu-toggle svg {
+  display: block !important;
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 0 !important;
+  fill: none !important;
+  stroke: #111827 !important;
+  stroke-width: 2 !important;
+  stroke-linecap: round !important;
+}
+
+@media screen and (min-width: 769px) {
+  /* Sidebar disembunyikan: geser keluar layar dan keluarkan dari urutan fokus keyboard. */
+  .app-shell.sidebar-hidden .sidebar {
+    transform: translateX(-100%) !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    transition: transform 0.2s ease, visibility 0s linear 0.2s !important;
+  }
+
+  .app-shell.sidebar-hidden .main-content {
+    margin-left: 0 !important;
+    padding-left: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+}
+
+@media screen and (max-width: 768px) {
+  .app-shell .topbar button.shell-menu-toggle {
+    display: none !important;
+  }
+}

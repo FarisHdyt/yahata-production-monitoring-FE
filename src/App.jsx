@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import "./bw-theme.css";
+import "./components/shell-toggle.css";
 
 import LoginPage from "./components/LoginPage.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
@@ -14,6 +15,24 @@ import { apiRequest, clearStoredSession, getApiBaseUrl, getStoredSession, loginS
 import yahataLogo from "./assets/yahata-logo.png";
 
 const AUTH_STORAGE_KEY = "yahataAuthSession";
+
+// ---------- Sidebar: dibuka/ditutup manual (tidak lagi otomatis saat kursor lewat) ----------
+// Pilihan pengguna disimpan di browser. Di layar sempit (<= 768px) menu berupa bilah bawah, jadi tombol tidak dipakai.
+const SIDEBAR_STORAGE_KEY = "yahataSidebarOpen";
+const DESKTOP_QUERY = "(min-width: 769px)";
+
+function readSidebarPreference() {
+    try {
+        return localStorage.getItem(SIDEBAR_STORAGE_KEY) !== "0";
+    } catch {
+        return true;
+    }
+}
+
+function isDesktopViewport() {
+    if (typeof window === "undefined" || !window.matchMedia) return true;
+    return window.matchMedia(DESKTOP_QUERY).matches;
+}
 
 // ---------- SSO Superapps YFI ---------- // <-- BARU (seluruh blok sampai ssoResult)
 // Tiket dibaca SEKALI saat halaman /sso dibuka, lalu dihapus dari alamat (tidak tersisa di riwayat browser).
@@ -130,8 +149,17 @@ export default function App() {
     const [activePage, setActivePage] = useState(
         () => getPageFromHash(session?.role) ?? "dashboard"
     );
-    const [sidebarExpanded, setSidebarExpanded] = useState(false);
-    const closeTimerRef = useRef(null);
+    const [sidebarOpen, setSidebarOpen] = useState(readSidebarPreference);
+    const [isDesktop, setIsDesktop] = useState(isDesktopViewport);
+
+    useEffect(() => {
+        if (!window.matchMedia) return undefined;
+        const query = window.matchMedia(DESKTOP_QUERY);
+        const sync = () => setIsDesktop(query.matches);
+        sync();
+        query.addEventListener("change", sync);
+        return () => query.removeEventListener("change", sync);
+    }, []);
 
     useEffect(() => {
         const syncPageFromHash = () => {
@@ -325,37 +353,32 @@ export default function App() {
 
     const ActiveComponent = currentMenu.Component;
 
-    const handleOpenSidebar = () => {
-        if (closeTimerRef.current) {
-            clearTimeout(closeTimerRef.current);
-            closeTimerRef.current = null;
+    const toggleSidebar = () => {
+        const next = !sidebarOpen;
+        setSidebarOpen(next);
+        try {
+            localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? "1" : "0");
+        } catch {
+            // abaikan jika storage diblokir
         }
-        setSidebarExpanded(true);
     };
 
-    const handleScheduleCloseSidebar = () => {
-        if (closeTimerRef.current) {
-            clearTimeout(closeTimerRef.current);
-        }
-        closeTimerRef.current = setTimeout(() => {
-            setSidebarExpanded(false);
-        }, 120);
-    };
+    const sidebarVisible = isDesktop && sidebarOpen;
+    const sidebarHidden = isDesktop && !sidebarOpen;
 
     const avatarInitial = (session.user || "S").trim().charAt(0).toUpperCase();
 
     return (
         <div
             className={`app-shell ${
-                sidebarExpanded ? "sidebar-expanded" : "sidebar-compact"
-            }`}
+                sidebarVisible ? "sidebar-expanded" : "sidebar-compact"
+            }${sidebarHidden ? " sidebar-hidden" : ""}`}
         >
             <aside
+                id="app-sidebar"
                 className={`sidebar ${
-                    sidebarExpanded ? "expanded" : "compact"
+                    sidebarVisible ? "expanded" : "compact"
                 }`}
-                onMouseEnter={handleOpenSidebar}
-                onMouseLeave={handleScheduleCloseSidebar}
             >
                 <div className="sidebar-brand">
                     <img
@@ -424,12 +447,30 @@ export default function App() {
 
             <div className="main-content">
                 <header className="topbar">
-                    <div>
-                        <span className="topbar-label">
-                            YAHATA PRODUCTION SYSTEM
-                        </span>
+                    <div className="topbar-heading">
+                        {isDesktop && (
+                            <button
+                                type="button"
+                                className="shell-menu-toggle"
+                                onClick={toggleSidebar}
+                                aria-controls="app-sidebar"
+                                aria-expanded={sidebarOpen}
+                                aria-label={sidebarOpen ? "Sembunyikan menu samping" : "Tampilkan menu samping"}
+                                title={sidebarOpen ? "Sembunyikan menu" : "Tampilkan menu"}
+                            >
+                                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+                                    <path d="M4 6h16M4 12h16M4 18h16" />
+                                </svg>
+                            </button>
+                        )}
 
-                        <h3>{currentMenu.label}</h3>
+                        <div>
+                            <span className="topbar-label">
+                                YAHATA PRODUCTION SYSTEM
+                            </span>
+
+                            <h3>{currentMenu.label}</h3>
+                        </div>
                     </div>
 
                     <div className="topbar-right">

@@ -255,6 +255,155 @@ svg.bc-svg,
   background: none;
 }
 
+/* ---------- Downtime by Category / by Shift (Reports) ---------- */
+
+.rpx-cat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 20px 20px;
+}
+
+.rpx-cat-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 7px;
+}
+
+.rpx-cat-name {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rpx-cat-value {
+  display: flex;
+  flex-shrink: 0;
+  align-items: baseline;
+  gap: 8px;
+  text-align: right;
+}
+
+.rpx-cat-value b {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.rpx-cat-value em {
+  font-size: 11.5px;
+  font-style: normal;
+  opacity: 0.65;
+}
+
+.rpx-track,
+.app-shell .page-content .rpx-track {
+  height: 8px;
+  overflow: hidden;
+  border: 0 !important;
+  border-radius: 999px;
+  background: #e9eef4 !important;
+}
+
+.rpx-fill,
+.app-shell .page-content .rpx-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #1769aa !important;
+  transition: width 0.3s ease;
+}
+
+.rpx-shift {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px 6px;
+}
+
+.rpx-stack {
+  display: flex;
+  height: 14px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e9eef4;
+}
+
+.rpx-stack-seg.is-a,
+.rpx-dot.is-a {
+  background: #1769aa !important;
+}
+
+.rpx-stack-seg.is-b,
+.rpx-dot.is-b {
+  background: #0d9488 !important;
+}
+
+.rpx-stack-seg + .rpx-stack-seg {
+  border-left: 2px solid #ffffff;
+}
+
+.rpx-shift-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid #edf1f5;
+}
+
+.rpx-dot {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.rpx-shift-name {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rpx-shift-name span {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rpx-shift-name em {
+  font-size: 11.5px;
+  font-style: normal;
+  opacity: 0.65;
+}
+
+.rpx-shift-duration {
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .rpx-cat-list {
+    padding: 14px;
+  }
+
+  .rpx-cat-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .rpx-cat-value {
+    text-align: left;
+  }
+
+  .rpx-shift {
+    padding: 14px 14px 4px;
+  }
+}
+
 /* Panel tren produksi di Dashboard: kartu jadi kolom supaya grafik mengisi tinggi yang tersedia. */
 .dashboard .production-panel {
   display: flex;
