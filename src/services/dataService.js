@@ -91,6 +91,23 @@ export async function fetchMasters() {
   return unwrapCollection(payload).map(normalizeMaster);
 }
 
+export async function fetchDashboardBundle(params = {}) {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== "" && value !== "all") qs.set(key, value);
+  });
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  const payload = await apiRequest(`/dashboard/bundle${suffix}`);
+  const data = unwrapData(payload);
+
+  return {
+    productionRecords: (data?.productionRecords || []).map(normalizeProductionRecord),
+    downtimeEvents: (data?.downtimeEvents || []).map(normalizeDowntimeEvent),
+    masters: (data?.masters || []).map(normalizeMaster),
+    shiftAssignments: (data?.shiftAssignments || []).map(normalizeShiftAssignment),
+  };
+}
+
 export async function saveMaster(machineName, data) {
   const encoded = encodeURIComponent(machineName);
   const payload = await apiRequest(`/master-productions/${encoded}`, {

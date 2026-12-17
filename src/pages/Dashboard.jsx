@@ -3,12 +3,7 @@ import { MACHINES, SHIFTS, DOWNTIME_CATEGORIES } from "../config.js";
 import Skeleton from "../components/Skeleton.jsx";
 import BarChart, { formatCompact } from "../components/BarChart.jsx";
 import useDelayedLoading from "../hooks/useDelayedLoading.js";
-import {
-    fetchDowntimeEvents,
-    fetchMasters,
-    fetchProductionRecords,
-    fetchShiftAssignments,
-} from "../services/dataService";
+import { fetchDashboardBundle } from "../services/dataService";
 import {
     aggregateMachineKpis,
     downtimeShiftKey,
@@ -119,41 +114,28 @@ export default function Dashboard() {
             setLoading(true);
             setLoadError("");
             const params = selectedDate ? { date: selectedDate } : {};
-            const [prodResult, dtResult, masterResult, picResult] = await Promise.allSettled([
-                fetchProductionRecords(params),
-                fetchDowntimeEvents(params),
-                fetchMasters(),
-                fetchShiftAssignments(params),
-            ]);
-            if (!active) return;
+            try {
+                const bundle = await fetchDashboardBundle(params);
+                if (!active) return;
 
-            const failed = [];
-            if ([prodResult, dtResult, masterResult, picResult].some((result) => result.status === "fulfilled")) {
+                setProductionRecords(bundle.productionRecords);
+                setDowntimeEvents(bundle.downtimeEvents);
+                setMasterRecords(bundle.masters);
+                setShiftPicRecords(bundle.shiftAssignments);
                 setHasLoadedData(true);
+                setLoadError("");
+                try {
+                    localStorage.setItem(PRODUCTION_STORAGE_KEY, JSON.stringify(bundle.productionRecords));
+                    localStorage.setItem(DOWNTIME_STORAGE_KEY, JSON.stringify(bundle.downtimeEvents));
+                    localStorage.setItem(MASTER_STORAGE_KEY, JSON.stringify(bundle.masters));
+                    localStorage.setItem(SHIFT_PIC_STORAGE_KEY, JSON.stringify(bundle.shiftAssignments));
+                } catch {}
+            } catch (err) {
+                if (!active) return;
+                setLoadError(err?.message || "Gagal memuat data dashboard dari backend.");
+            } finally {
+                if (active) setLoading(false);
             }
-            const applyResult = (result, label, setter, storageKey) => {
-                if (result.status === "fulfilled") {
-                    const value = Array.isArray(result.value) ? result.value : [];
-                    setter(value);
-                    try { localStorage.setItem(storageKey, JSON.stringify(value)); } catch {}
-                } else {
-                    failed.push(label);
-                }
-            };
-
-            applyResult(prodResult, "produksi", setProductionRecords, PRODUCTION_STORAGE_KEY);
-            applyResult(dtResult, "downtime", setDowntimeEvents, DOWNTIME_STORAGE_KEY);
-            applyResult(masterResult, "master", setMasterRecords, MASTER_STORAGE_KEY);
-            applyResult(picResult, "shift/PIC", setShiftPicRecords, SHIFT_PIC_STORAGE_KEY);
-
-            if (failed.length > 0) {
-                const detail = failed.length === 4
-                    ? "Gagal memuat data dashboard dari backend."
-                    : `Sebagian data gagal dimuat (${failed.join(", ")}). Menampilkan data terakhir yang tersedia.`;
-                setLoadError(detail);
-            }
-
-            if (active) setLoading(false);
         };
 
         load();
